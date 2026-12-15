@@ -1,0 +1,3141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Administrasi Rapot &amp; Kartu Ujian LSP P1 - SMK YPE Sampang</title>
+  <!-- Google Fonts: Inter, Plus Jakarta Sans & Font Jawa Classic (Cinzel Decorative & Playfair Display) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (XLSX) untuk Import & Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js untuk Grafik Dashboard -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Playfair Display', 'Georgia', 'serif'],
+            jawa: ['Cinzel Decorative', 'Playfair Display', 'serif']
+          },
+          colors: {
+            sogan: {
+              50: '#fdfaf3',
+              100: '#f9f1df',
+              200: '#f1e0bc',
+              300: '#e6c88e',
+              400: '#d8ab5d',
+              500: '#c68f3a',
+              600: '#a8712b',
+              700: '#875524',
+              800: '#6c4422',
+              900: '#58381f',
+              950: '#352010'
+            },
+            goldJava: {
+              300: '#fde68a',
+              400: '#fbbf24',
+              500: '#d97706',
+              600: '#b45309'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Motif Batik Kawung Lembut untuk Sidebar Jawa Classic Cerah */
+    .jawa-classic-sidebar {
+      background-color: #fdf9ef;
+      background-image:
+        radial-gradient(circle at 20px 20px, rgba(217, 119, 6, 0.08) 2px, transparent 2.5px),
+        radial-gradient(circle at 0px 0px, rgba(180, 83, 9, 0.06) 2px, transparent 2.5px),
+        linear-gradient(180deg, #fffdf7 0%, #fbf3e1 55%, #f6e8cb 100%);
+      background-size: 40px 40px, 40px 40px, 100% 100%;
+    }
+
+    /* Gaya Cetak Kertas A4 (4 Kartu per Lembar) */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #main-content-wrapper {
+        margin-left: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+      }
+      .a4-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        padding: 6mm !important;
+        width: 210mm !important;
+        height: 297mm !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .a4-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+
+    .a4-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      padding: 6mm;
+      box-sizing: border-box;
+    }
+
+    .cards-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 4.5mm;
+      width: 100%;
+      height: 285mm;
+    }
+
+    .print-card-item {
+      border: 1.5px solid #1e293b;
+      border-radius: 10px;
+      padding: 3.5mm 4mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #ffffff;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f9f1df;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d8ab5d;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="bg-amber-50/40 text-sogan-950 font-sans antialiased selection:bg-amber-200 selection:text-sogan-950">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 no-print"></div>
+
+  <!-- =================================================================== -->
+  <!-- LAYAR LOGIN (USERNAME & PASSWORD) DENGAN ILUSTRASI & FONT JAWA CLASSIC -->
+  <!-- =================================================================== -->
+  <div id="login-screen" class="fixed inset-0 z-[9990] flex items-center justify-center jawa-classic-sidebar p-4 sm:p-6 overflow-y-auto no-print">
+    <div class="w-full max-w-4xl bg-white/95 backdrop-blur-md rounded-3xl border-2 border-goldJava-500/50 shadow-2xl overflow-hidden my-auto">
+      <!-- Ornamen Atas Emas -->
+      <div class="h-2 w-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-700"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12">
+        <!-- Sisi Kiri: Ilustrasi Keamanan & Ornamen Jawa Classic -->
+        <div class="lg:col-span-6 bg-gradient-to-br from-amber-50 via-sogan-50 to-amber-100/70 p-6 sm:p-8 flex flex-col items-center justify-center border-b lg:border-b-0 lg:border-r border-goldJava-500/30 relative overflow-hidden">
+          <!-- Ornamen Sudut Jawa Klasik -->
+          <div class="absolute top-3 left-3 w-8 h-8 border-t-2 border-l-2 border-amber-500/50 rounded-tl-xl pointer-events-none"></div>
+          <div class="absolute bottom-3 right-3 w-8 h-8 border-b-2 border-r-2 border-amber-500/50 rounded-br-xl pointer-events-none"></div>
+
+          <!-- Ilustrasi SVG Isometrik Keamanan Sistem -->
+          <div class="w-full max-w-[300px] sm:max-w-[330px] drop-shadow-md">
+            <svg viewBox="0 0 420 350" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ilustrasi Keamanan Login Sistem">
+              <defs>
+                <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#2a9d8f" />
+                  <stop offset="100%" stop-color="#1b4965" />
+                </linearGradient>
+                <linearGradient id="screenGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#2a9d8f" stop-opacity="0.72" />
+                  <stop offset="100%" stop-color="#1d3557" stop-opacity="0.82" />
+                </linearGradient>
+                <linearGradient id="orangePill" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#f59e0b" />
+                  <stop offset="100%" stop-color="#ea580c" />
+                </linearGradient>
+                <linearGradient id="folderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#fbbf24" />
+                  <stop offset="100%" stop-color="#d97706" />
+                </linearGradient>
+              </defs>
+
+              <ellipse cx="215" cy="240" rx="135" ry="52" fill="#e6c88e" opacity="0.25" />
+              <ellipse cx="105" cy="295" rx="52" ry="22" fill="#cbd5e1" opacity="0.45" />
+              <ellipse cx="315" cy="272" rx="68" ry="26" fill="#cbd5e1" opacity="0.4" />
+
+              <path d="M155 125 L155 95 L205 115 M275 125 L275 95 L225 115 M215 112 L215 155 M285 185 L285 215" stroke="#94a3b8" stroke-width="2" fill="none" stroke-linecap="round" />
+
+              <g transform="translate(95, 110)">
+                <polygon points="0,42 55,12 105,38 50,68" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5" />
+                <polygon points="55,12 105,38 105,0 55,-26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+              </g>
+
+              <g transform="translate(225, 108)">
+                <polygon points="0,38 52,12 105,40 53,66" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5" />
+                <polygon points="0,38 52,12 52,-26 0,0" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+              </g>
+
+              <g transform="translate(168, 145)">
+                <polygon points="0,58 48,84 96,58 48,32" fill="#e2e8f0" />
+                <polygon points="0,58 48,84 48,108 0,82" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
+                <polygon points="48,84 96,58 96,82 48,108" fill="#cbd5e1" />
+                <polygon points="0,26 48,52 96,26 48,0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+                <polygon points="22,26 48,40 74,26 48,12" fill="#2a9d8f" />
+                <polygon points="0,26 48,52 48,78 0,52" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+                <polygon points="48,52 96,26 96,52 48,78" fill="#e2e8f0" />
+              </g>
+
+              <g transform="translate(174, 14)">
+                <path d="M42 0 L86 12 L86 52 C86 84 64 104 42 116 C20 104 -2 84 -2 52 L-2 12 Z" fill="#e2e8f0" />
+                <path d="M38 3 L80 14 L80 52 C80 81 60 100 38 111 C16 100 -4 81 -4 52 L-4 14 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+                <path d="M38 11 L72 20 L72 51 C72 75 56 91 38 101 C20 91 4 75 4 51 L4 20 Z" fill="url(#shieldGrad)" />
+                <circle cx="38" cy="46" r="9" fill="#334155" />
+                <path d="M33 52 L43 52 L46 72 L30 72 Z" fill="#334155" />
+              </g>
+
+              <g transform="translate(245, 192)">
+                <polygon points="0,28 65,-6 65,48 0,82" fill="#334155" />
+                <polygon points="4,30 61,0 61,44 4,74" fill="#2a9d8f" />
+                <polygon points="10,36 42,20 42,27 10,43" fill="#ffffff" />
+                <polygon points="10,36 22,30 22,37 10,43" fill="url(#orangePill)" />
+                <polygon points="10,50 42,34 42,41 10,57" fill="#ffffff" />
+                <polygon points="10,50 22,44 22,51 10,57" fill="url(#orangePill)" />
+                <polygon points="0,82 65,48 122,78 57,112" fill="#cbd5e1" />
+                <polygon points="8,80 63,52 112,77 57,105" fill="#475569" />
+                <polygon points="48,78 48,22 65,13 72,18 96,6 96,62" fill="#d97706" />
+                <polygon points="52,76 52,26 92,6 92,56" fill="#f8fafc" />
+                <polygon points="56,82 66,32 108,12 98,62" fill="url(#folderGrad)" />
+              </g>
+
+              <g transform="translate(120, 152)">
+                <polygon points="0,0 105,54 105,124 0,70" fill="url(#screenGlass)" stroke="#5eead4" stroke-width="1.5" />
+                <polygon points="12,20 93,62 93,75 12,33" fill="#ffffff" />
+                <polygon points="73,51.5 93,62 93,75 73,64.5" fill="url(#orangePill)" />
+                <circle cx="20" cy="30" r="2.3" fill="#334155" />
+                <circle cx="28" cy="34" r="2.3" fill="#334155" />
+                <circle cx="36" cy="38" r="2.3" fill="#334155" />
+                <circle cx="44" cy="42" r="2.3" fill="#334155" />
+                <circle cx="52" cy="46" r="2.3" fill="#334155" />
+                <polygon points="12,46 93,88 93,101 12,59" fill="#ffffff" />
+                <polygon points="73,77.5 93,88 93,101 73,90.5" fill="url(#orangePill)" />
+                <circle cx="20" cy="56" r="2.3" fill="#334155" />
+                <circle cx="28" cy="60" r="2.3" fill="#334155" />
+                <circle cx="36" cy="64" r="2.3" fill="#334155" />
+                <circle cx="44" cy="68" r="2.3" fill="#334155" />
+                <circle cx="52" cy="72" r="2.3" fill="#334155" />
+              </g>
+
+              <g transform="translate(60, 265)">
+                <polygon points="0,20 45,0 90,20 45,40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" />
+                <polygon points="18,20 45,8 72,20 45,32" fill="#2a9d8f" />
+                <polygon points="0,20 45,40 45,48 0,28" fill="#cbd5e1" />
+                <polygon points="45,40 90,20 90,28 45,48" fill="#94a3b8" />
+              </g>
+
+              <g transform="translate(88, 165)">
+                <path d="M12 68 L10 112 L18 112 L22 76 L27 115 L35 115 L32 68 Z" fill="#1e293b" />
+                <ellipse cx="13" cy="113" rx="6" ry="3" fill="#0f172a" />
+                <ellipse cx="30" cy="116" rx="6" ry="3" fill="#0f172a" />
+                <path d="M10 28 C10 22 32 22 33 28 L34 69 L10 69 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+                <path d="M10 30 L2 46 L11 56 L14 51 L8 45 L13 35 Z" fill="url(#orangePill)" />
+                <path d="M32 30 L48 45 L62 34 L65 39 L48 53 L29 37 Z" fill="url(#orangePill)" />
+                <circle cx="64" cy="36" r="3.5" fill="#fbcfe8" />
+                <circle cx="22" cy="14" r="9" fill="#fbcfe8" />
+                <path d="M13 14 C12 6 24 2 31 8 C33 11 31 15 28 14 C25 11 19 12 16 17 Z" fill="#1e293b" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="text-center mt-2 max-w-xs">
+            <p class="font-jawa text-xs sm:text-sm font-bold text-amber-900 tracking-wider">Keamanan Data &amp; Administrasi</p>
+            <p class="font-display italic text-xs text-sogan-700 mt-1">
+              "Tertib Administrasi, Amanah Pelayanan Pendidikan"
+            </p>
+          </div>
+        </div>
+
+        <!-- Sisi Kanan: Form Login dengan Tipografi Jawa Classic -->
+        <div class="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-center">
+          <!-- Logo & Identitas Sekolah -->
+          <div class="text-center mb-6">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-100 to-yellow-50 border-2 border-goldJava-500/60 flex items-center justify-center overflow-hidden shadow-sm mx-auto mb-3">
+              <img id="login-school-logo" src="https://placehold.co/80x80/fef3c7/92400e?text=YPE" alt="Logo Sekolah" class="w-full h-full object-contain p-1.5" onerror="this.src='https://placehold.co/80x80/fef3c7/92400e?text=YPE'" />
+            </div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/80 text-amber-900 text-[11px] font-bold tracking-wide uppercase">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-700"></i>
+              Gerbang Masuk Petugas
+            </span>
+            <h1 id="login-school-name" class="text-lg sm:text-xl font-black text-sogan-950 font-jawa tracking-wide mt-2.5">SMK YPE SAMPANG</h1>
+            <p class="text-xs font-display font-semibold text-sogan-700 mt-1">Sistem Administrasi Rapot &amp; Kartu Ujian LSP P1</p>
+          </div>
+
+          <!-- Form Login -->
+          <form id="login-form" onsubmit="handleLoginSubmit(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-display font-bold text-sogan-900 mb-1.5">Username Petugas</label>
+              <div class="relative">
+                <i data-lucide="user" class="w-4 h-4 text-sogan-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="login-username" required autocomplete="username" placeholder="Masukkan username" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-sogan-50/70 border border-goldJava-500/40 text-sm text-sogan-950 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-display font-bold text-sogan-900 mb-1.5">Kata Sandi (Password)</label>
+              <div class="relative">
+                <i data-lucide="lock" class="w-4 h-4 text-sogan-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="password" id="login-password" required autocomplete="current-password" placeholder="Masukkan password" class="w-full pl-10 pr-11 py-2.5 rounded-xl bg-sogan-50/70 border border-goldJava-500/40 text-sm text-sogan-950 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition" />
+                <button type="button" onclick="toggleLoginPasswordVisibility()" title="Tampilkan / Sembunyikan Password" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-sogan-500 hover:text-sogan-800">
+                  <i id="login-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div id="login-error-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="login-error-text">Username atau password salah!</span>
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white text-sm font-display font-bold tracking-wide shadow-md shadow-amber-600/25 flex items-center justify-center gap-2 transition cursor-pointer">
+              <i data-lucide="log-in" class="w-4 h-4"></i>
+              Masuk ke Sistem
+            </button>
+          </form>
+
+          <!-- Keterangan Keamanan Akses -->
+          <div class="mt-5 pt-4 border-t border-goldJava-500/20 text-center">
+            <p class="text-[11px] font-medium text-sogan-600 flex items-center justify-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-700"></i>
+              Akses terbatas khusus Petugas Administrasi / Tata Usaha Sekolah
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirmation Modal (Pengganti confirm()) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[9998] hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-goldJava-500/40 shadow-2xl max-w-md w-full p-6">
+      <div class="flex items-start gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-modal-title" class="text-base font-bold text-sogan-950">Konfirmasi Tindakan</h3>
+          <p id="confirm-modal-message" class="text-sm text-sogan-700 mt-1 leading-relaxed">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 mt-6">
+        <button type="button" onclick="closeConfirmModal(false)" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-sm font-semibold hover:bg-sogan-50 transition">
+          Batal
+        </button>
+        <button type="button" onclick="closeConfirmModal(true)" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 shadow-sm transition">
+          Ya, Lanjutkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden no-print"></div>
+
+  <!-- SIDEBAR JAWA CLASSIC CERAH & ELEGAN -->
+  <aside id="app-sidebar" class="fixed top-0 left-0 z-40 h-screen w-72 jawa-classic-sidebar border-r-2 border-goldJava-500/40 shadow-xl flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0 no-print">
+    <!-- Ornamen Atas Emas -->
+    <div class="h-1.5 w-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600"></div>
+
+    <!-- Header Sekolah di Sidebar -->
+    <div class="p-4 border-b border-goldJava-500/30 bg-white/60 backdrop-blur-xs">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-100 to-yellow-50 border-2 border-goldJava-500/60 flex items-center justify-center overflow-hidden shadow-xs shrink-0">
+          <img id="sidebar-school-logo" src="https://placehold.co/80x80/fef3c7/92400e?text=YPE" alt="Logo Sekolah" class="w-full h-full object-contain p-1" onerror="this.src='https://placehold.co/80x80/fef3c7/92400e?text=YPE'" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-[10px] font-bold uppercase tracking-widest text-amber-700 font-display">Tata Usaha &amp; LSP P1</p>
+          <h1 id="sidebar-school-name" class="text-xs sm:text-sm font-black text-sogan-950 font-jawa tracking-wide truncate">SMK YPE SAMPANG</h1>
+          <p id="sidebar-school-semester" class="text-[11px] font-display text-sogan-700 truncate">Semester Genap 2025/2026</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigasi Menu -->
+    <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
+      <!-- Dashboard -->
+      <button type="button" onclick="navigateTo('dashboard')" id="nav-dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-sogan-900 hover:bg-white/80 border border-transparent transition">
+        <span class="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 shadow-2xs">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+        </span>
+        <span class="truncate">Dashboard</span>
+      </button>
+
+      <!-- Menu Data Administrasi (Dropdown) -->
+      <div class="space-y-1">
+        <button type="button" onclick="toggleSubmenu('submenu-admin', 'chevron-admin')" id="nav-data-admin" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-sogan-900 hover:bg-white/80 border border-transparent transition">
+          <span class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
+              <i data-lucide="folder-kanban" class="w-4 h-4"></i>
+            </span>
+            <span class="truncate">Data Administrasi</span>
+          </span>
+          <i id="chevron-admin" data-lucide="chevron-down" class="w-4 h-4 text-sogan-600 transition-transform duration-200 rotate-180"></i>
+        </button>
+
+        <div id="submenu-admin" class="pl-4 pr-1 space-y-1">
+          <button type="button" onclick="navigateTo('data-admin', 'rapot')" id="subnav-admin-rapot" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Data Administrasi Rapot</span>
+          </button>
+
+          <button type="button" onclick="navigateTo('data-admin', 'lsp')" id="subnav-admin-lsp" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+              <i data-lucide="award" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Data Administrasi LSP</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Cetak Kartu Rapot (Dropdown) -->
+      <div class="space-y-1">
+        <button type="button" onclick="toggleSubmenu('submenu-cetak-rapot', 'chevron-cetak-rapot')" id="nav-cetak-rapot" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-sogan-900 hover:bg-white/80 border border-transparent transition">
+          <span class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+            </span>
+            <span class="truncate">Cetak Kartu Rapot</span>
+          </span>
+          <i id="chevron-cetak-rapot" data-lucide="chevron-down" class="w-4 h-4 text-sogan-600 transition-transform duration-200 rotate-180"></i>
+        </button>
+
+        <div id="submenu-cetak-rapot" class="pl-4 pr-1 space-y-1">
+          <button type="button" onclick="navigateTo('cetak-rapot', 'all')" id="subnav-rapot-all" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Cetak Semua Kartu</span>
+          </button>
+
+          <button type="button" onclick="navigateTo('cetak-rapot', 'memenuhi')" id="subnav-rapot-memenuhi" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <i data-lucide="badge-check" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Memenuhi Ketentuan</span>
+          </button>
+
+          <button type="button" onclick="navigateTo('cetak-rapot', 'belum')" id="subnav-rapot-belum" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <i data-lucide="clock-alert" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Belum Memenuhi Ketentuan</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Cetak Kartu Ujian LSP P1 -->
+      <button type="button" onclick="navigateTo('cetak-lsp')" id="nav-cetak-lsp" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-sogan-900 hover:bg-white/80 border border-transparent transition">
+        <span class="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0 shadow-2xs">
+          <i data-lucide="id-card" class="w-4 h-4"></i>
+        </span>
+        <span class="truncate">Cetak Kartu Ujian LSP P1</span>
+      </button>
+
+      <!-- Menu Pengaturan -->
+      <div class="space-y-1">
+        <button type="button" onclick="toggleSubmenu('submenu-pengaturan', 'chevron-pengaturan')" id="nav-pengaturan" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-sogan-900 hover:bg-white/80 border border-transparent transition">
+          <span class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 shadow-2xs">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+            </span>
+            <span class="truncate">Pengaturan</span>
+          </span>
+          <i id="chevron-pengaturan" data-lucide="chevron-down" class="w-4 h-4 text-sogan-600 transition-transform duration-200 rotate-180"></i>
+        </button>
+
+        <div id="submenu-pengaturan" class="pl-4 pr-1 space-y-1">
+          <button type="button" onclick="openSchoolSettingsModal()" id="subnav-setting-sekolah" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <i data-lucide="school" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Pengaturan Sekolah</span>
+          </button>
+
+          <button type="button" onclick="openLspSettingsModal()" id="subnav-setting-lsp" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+              <i data-lucide="award" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Pengaturan LSP P1</span>
+          </button>
+
+          <button type="button" onclick="openAccountSettingsModal()" id="subnav-setting-account" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Pengaturan Akun Login</span>
+          </button>
+
+          <button type="button" onclick="openSupabaseSettingsModal()" id="subnav-setting-supabase" class="subnav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sogan-800 hover:bg-white/80 border border-transparent transition">
+            <span class="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <i data-lucide="database" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="truncate">Koneksi Database Supabase</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Status Penyimpanan / Database & Tombol Logout -->
+    <div class="p-3.5 border-t border-goldJava-500/30 bg-white/60 space-y-2">
+      <div class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-sogan-50 border border-goldJava-500/30">
+        <button type="button" onclick="openSupabaseSettingsModal()" class="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer" title="Klik untuk atur koneksi Supabase">
+          <span id="db-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+          <span id="db-status-text" class="text-[11px] font-semibold text-sogan-800 truncate">Penyimpanan Lokal Aktif</span>
+        </button>
+        <button type="button" onclick="syncAllFromSupabase(true)" title="Sinkronkan Ulang dari Supabase" class="p-1 rounded-lg hover:bg-amber-100 text-amber-800 transition shrink-0 cursor-pointer">
+          <i id="db-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+      <button type="button" onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        Keluar (Logout)
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT WRAPPER -->
+  <div id="main-content-wrapper" class="lg:ml-72 min-h-screen flex flex-col">
+    <!-- Top Header Mobile / Breadcrumb -->
+    <header class="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-goldJava-500/25 px-4 sm:px-6 py-3 flex items-center justify-between no-print">
+      <div class="flex items-center gap-3">
+        <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-xl bg-sogan-100 text-sogan-900 hover:bg-sogan-200">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div>
+          <h2 id="page-header-title" class="text-base sm:text-lg font-extrabold text-sogan-950 font-display">Dashboard Administrasi</h2>
+          <p id="page-header-subtitle" class="text-xs text-sogan-600 hidden sm:block">Ringkasan kelayakan pengambilan rapot &amp; sertifikasi LSP P1</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENT AREA -->
+    <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+
+      <!-- ================================================================= -->
+      <!-- 1. HALAMAN DASHBOARD (TAMPILAN PENUH) -->
+      <!-- ================================================================= -->
+      <section id="view-dashboard" class="space-y-6">
+        <!-- Banner Sambutan Cerah -->
+        <div class="rounded-3xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 p-6 sm:p-7 text-sogan-950 shadow-lg shadow-amber-500/20 relative overflow-hidden">
+          <div class="relative z-10 max-w-2xl">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 text-amber-900 text-xs font-bold mb-3 shadow-2xs">
+              <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-600"></i>
+              Sistem Pelayanan Administrasi Terpadu
+            </span>
+            <h3 class="text-xl sm:text-2xl font-extrabold font-display tracking-tight text-sogan-950">
+              Selamat Datang di Portal Administrasi <span id="dash-school-name" class="font-jawa text-lg sm:text-xl">SMK YPE SAMPANG</span>
+            </h3>
+            <p class="text-xs sm:text-sm text-sogan-900/90 mt-1.5 leading-relaxed font-medium">
+              Pantau rekapitulasi kelayakan administrasi pengambilan rapot siswa serta pengelolaan kartu peserta Ujian Sertifikasi Kompetensi LSP P1 secara cepat dan akurat.
+            </p>
+          </div>
+          <div class="absolute -right-8 -bottom-10 w-48 h-48 rounded-full bg-white/25 pointer-events-none"></div>
+          <div class="absolute right-24 -top-12 w-36 h-36 rounded-full bg-white/20 pointer-events-none"></div>
+        </div>
+
+        <!-- 4 Kartu Statistik Warna Cerah -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white p-5 shadow-md shadow-sky-600/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-sky-100 uppercase tracking-wider">Total Siswa</p>
+                <h4 id="stat-total-students" class="text-3xl font-extrabold mt-1">0</h4>
+                <p class="text-[11px] text-sky-100 mt-1">Terdaftar di administrasi rapot</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+                <i data-lucide="users" class="w-6 h-6 text-white"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-5 shadow-md shadow-emerald-600/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-emerald-100 uppercase tracking-wider">Memenuhi Ketentuan</p>
+                <h4 id="stat-eligible-students" class="text-3xl font-extrabold mt-1">0</h4>
+                <p id="stat-eligible-pct" class="text-[11px] text-emerald-100 mt-1">0% dari total siswa (&ge;75%)</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-6 h-6 text-white"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white p-5 shadow-md shadow-rose-600/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-rose-100 uppercase tracking-wider">Belum Memenuhi Ketentuan</p>
+                <h4 id="stat-ineligible-students" class="text-3xl font-extrabold mt-1">0</h4>
+                <p id="stat-ineligible-pct" class="text-[11px] text-rose-100 mt-1">0% pembayaran &lt;75%</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+                <i data-lucide="alert-circle" class="w-6 h-6 text-white"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white p-5 shadow-md shadow-amber-600/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-amber-100 uppercase tracking-wider">Total Terbayar</p>
+                <h4 id="stat-total-paid" class="text-xl sm:text-2xl font-extrabold mt-1.5">Rp 0</h4>
+                <p id="stat-total-lsp" class="text-[11px] text-amber-100 mt-1">Peserta LSP P1: 0 Siswa</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+                <i data-lucide="wallet" class="w-6 h-6 text-white"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grafik Analisis Dashboard -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-goldJava-500/25 p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h4 class="text-sm font-bold text-sogan-950">Proporsi Kelayakan Rapot</h4>
+                <p class="text-xs text-sogan-600">Perbandingan status kelayakan administrasi siswa</p>
+              </div>
+              <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i data-lucide="pie-chart" class="w-4 h-4"></i>
+              </span>
+            </div>
+            <div class="h-64 relative">
+              <canvas id="eligibilityChart"></canvas>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-goldJava-500/25 p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h4 class="text-sm font-bold text-sogan-950">Rekap Kelayakan per Kelas</h4>
+                <p class="text-xs text-sogan-600">Distribusi siswa memenuhi &amp; belum memenuhi ketentuan tiap kelas</p>
+              </div>
+              <span class="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+              </span>
+            </div>
+            <div class="h-64 relative">
+              <canvas id="classChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 2. HALAMAN DATA ADMINISTRASI (RAPOT & LSP) -->
+      <!-- ================================================================= -->
+      <section id="view-data-admin" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-goldJava-500/30 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="data-admin-active-icon" class="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h3 id="data-admin-active-title" class="text-sm sm:text-base font-extrabold text-sogan-950">Data Administrasi Rapot</h3>
+              <p id="data-admin-active-desc" class="text-xs text-sogan-600">Kelola data pembayaran &amp; status kelayakan rapot siswa</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadExcelTemplate()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold transition">
+              <i data-lucide="file-down" class="w-4 h-4"></i>
+              Unduh Template
+            </button>
+            <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer shadow-2xs transition">
+              <i data-lucide="file-up" class="w-4 h-4"></i>
+              Import Excel
+              <input type="file" id="excel-import-input" accept=".xlsx,.xls,.csv" onchange="handleExcelImport(event)" class="hidden" />
+            </label>
+            <button type="button" onclick="exportActiveExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              Export Excel
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL SUB-TAB A: DATA ADMINISTRASI RAPOT -->
+        <div id="panel-admin-rapot" class="bg-white rounded-2xl border border-goldJava-500/30 shadow-xs overflow-hidden">
+          <div class="p-4 border-b border-goldJava-500/20 bg-sogan-50/60 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <div class="relative flex-1 min-w-[200px] max-w-xs">
+                <i data-lucide="search" class="w-4 h-4 text-sogan-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="rapot-search-input" oninput="renderRapotTable()" placeholder="Cari NIS, NISN, Nama, Kelas..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+              <select id="rapot-filter-class" onchange="renderRapotTable()" class="px-3.5 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm text-sogan-900 focus:outline-none">
+                <option value="all">Semua Kelas</option>
+              </select>
+              <select id="rapot-filter-status" onchange="renderRapotTable()" class="px-3.5 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm text-sogan-900 focus:outline-none">
+                <option value="all">Semua Status</option>
+                <option value="memenuhi">MEMENUHI KETENTUAN (&ge;75%)</option>
+                <option value="belum">BELUM MEMENUHI KETENTUAN (&lt;75%)</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="confirmDeleteAllRapot()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                Hapus Semua
+              </button>
+              <button type="button" onclick="openStudentModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                Tambah Data Rapot
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-sogan-100/80 text-sogan-950 font-bold border-b border-goldJava-500/30 whitespace-nowrap">
+                  <th class="py-3 px-3 text-center">No</th>
+                  <th class="py-3 px-3">NIS</th>
+                  <th class="py-3 px-3">NISN</th>
+                  <th class="py-3 px-3">Nama Lengkap Siswa</th>
+                  <th class="py-3 px-3">Kelas</th>
+                  <th class="py-3 px-3 text-right">Total Biaya (Rp)</th>
+                  <th class="py-3 px-3 text-right">Total Pembayaran (Rp)</th>
+                  <th class="py-3 px-3 text-right">Syarat %</th>
+                  <th class="py-3 px-3 text-right">Sisa Kekurangan (Rp)</th>
+                  <th class="py-3 px-3 text-center">Persentase Bayar</th>
+                  <th class="py-3 px-3 text-center">Status Syarat %</th>
+                  <th class="py-3 px-3 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="rapot-table-body" class="divide-y divide-sogan-200/70"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PANEL SUB-TAB B: DATA ADMINISTRASI LSP -->
+        <div id="panel-admin-lsp" class="hidden bg-white rounded-2xl border border-goldJava-500/30 shadow-xs overflow-hidden">
+          <div class="p-4 border-b border-goldJava-500/20 bg-sogan-50/60 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <div class="relative flex-1 min-w-[200px] max-w-xs">
+                <i data-lucide="search" class="w-4 h-4 text-sogan-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="lsp-search-input" oninput="renderLspTable()" placeholder="Cari NIS, Nama, Kelas, Ruang, Ujian..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+              <select id="lsp-filter-class" onchange="renderLspTable()" class="px-3.5 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm text-sogan-900 focus:outline-none">
+                <option value="all">Semua Kelas</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="confirmDeleteAllLsp()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                Hapus Semua
+              </button>
+              <button type="button" onclick="navigateTo('cetak-lsp')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                Cetak Kartu LSP
+              </button>
+              <button type="button" onclick="openLspModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                Tambah Peserta LSP
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-sogan-100/80 text-sogan-950 font-bold border-b border-goldJava-500/30 whitespace-nowrap">
+                  <th class="py-3 px-3 text-center">No</th>
+                  <th class="py-3 px-3 text-center">Foto Siswa</th>
+                  <th class="py-3 px-3">NIS / NISN</th>
+                  <th class="py-3 px-3">Nama Lengkap Siswa</th>
+                  <th class="py-3 px-3">Kelas</th>
+                  <th class="py-3 px-3">Tempat / Tgl Lahir</th>
+                  <th class="py-3 px-3">Alamat</th>
+                  <th class="py-3 px-3">Ruang</th>
+                  <th class="py-3 px-3">Ujian</th>
+                  <th class="py-3 px-3">Waktu Ujian</th>
+                  <th class="py-3 px-3 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="lsp-table-body" class="divide-y divide-sogan-200/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 3. HALAMAN CETAK KARTU PENGAMBILAN RAPOT -->
+      <!-- ================================================================= -->
+      <section id="view-cetak-rapot" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-goldJava-500/30 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="print-rapot-status" onchange="renderRapotPrintPreview()" class="px-3.5 py-2 rounded-xl bg-sogan-50 border border-goldJava-500/35 text-xs sm:text-sm font-semibold text-sogan-950">
+              <option value="all">Semua Kartu Rapot</option>
+              <option value="memenuhi">MEMENUHI KETENTUAN (&ge;75%)</option>
+              <option value="belum">BELUM MEMENUHI KETENTUAN (&lt;75%)</option>
+            </select>
+            <select id="print-rapot-class" onchange="renderRapotPrintPreview()" class="px-3.5 py-2 rounded-xl bg-sogan-50 border border-goldJava-500/35 text-xs sm:text-sm font-semibold text-sogan-950">
+              <option value="all">Semua Kelas</option>
+            </select>
+            <input type="text" id="print-rapot-search" oninput="renderRapotPrintPreview()" placeholder="Cari nama / NIS siswa..." class="px-3.5 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="print-rapot-count-info" class="text-xs font-semibold text-sogan-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">0 Kartu (0 Lembar A4)</span>
+            <button type="button" onclick="triggerPrintCards('rapot-print-container', 'Cetak Kartu Pengambilan Rapot')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 active:bg-pink-800 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              Cetak Kartu Rapot (A4)
+            </button>
+          </div>
+        </div>
+
+        <div id="rapot-print-container" class="flex flex-col items-center gap-6 overflow-x-auto pb-8"></div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 4. HALAMAN CETAK KARTU UJIAN LSP P1 -->
+      <!-- ================================================================= -->
+      <section id="view-cetak-lsp" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-goldJava-500/30 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="print-lsp-class" onchange="renderLspPrintPreview()" class="px-3.5 py-2 rounded-xl bg-sogan-50 border border-goldJava-500/35 text-xs sm:text-sm font-semibold text-sogan-950">
+              <option value="all">Semua Kelas</option>
+            </select>
+            <input type="text" id="print-lsp-search" oninput="renderLspPrintPreview()" placeholder="Cari peserta / ruang..." class="px-3.5 py-2 rounded-xl bg-white border border-goldJava-500/35 text-xs sm:text-sm" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="print-lsp-count-info" class="text-xs font-semibold text-sogan-700 bg-violet-50 px-3 py-2 rounded-xl border border-violet-200">0 Kartu (0 Lembar A4)</span>
+            <button type="button" onclick="triggerPrintCards('lsp-print-container', 'Cetak Kartu Ujian LSP P1')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              Cetak Kartu Ujian LSP (A4)
+            </button>
+          </div>
+        </div>
+
+        <div id="lsp-print-container" class="flex flex-col items-center gap-6 overflow-x-auto pb-8"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- POP UP 1: PENGATURAN SEKOLAH -->
+  <!-- =================================================================== -->
+  <div id="school-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-goldJava-500/40 shadow-2xl max-w-2xl w-full p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3.5 mb-5 border-b border-goldJava-500/20">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+            <i data-lucide="school" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-sogan-950">Pengaturan Identitas Sekolah</h3>
+            <p class="text-xs text-sogan-600">Mengatur kop sekolah &amp; tanda tangan Kartu Pengambilan Rapot</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeSchoolSettingsModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="school-settings-form" onsubmit="saveSchoolOnlySettings(event)" class="space-y-4">
+        <div class="p-4 rounded-2xl bg-sogan-50/70 border border-goldJava-500/30 flex items-center gap-4">
+          <img id="preview-setting-school-logo" src="https://placehold.co/80x80/fef3c7/92400e?text=YPE" alt="Logo Sekolah" class="w-16 h-16 rounded-xl object-contain bg-white border border-sogan-200 p-1 shrink-0" />
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold text-sogan-950">Logo Sekolah</p>
+            <p class="text-[11px] text-sogan-600">Ditampilkan di sidebar dan kop Kartu Rapot maupun LSP P1</p>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              Unggah Logo Sekolah
+              <input type="file" accept="image/*" onchange="handleLogoUpload(event, 'schoolLogo')" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Yayasan / Instansi</label>
+            <input type="text" id="set-yayasan" required class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Sekolah</label>
+            <input type="text" id="set-school-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Alamat Lengkap Sekolah</label>
+            <input type="text" id="set-school-address" required class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Semester &amp; Tahun Pelajaran</label>
+            <input type="text" id="set-semester" required class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Tempat &amp; Tanggal Tanda Tangan (Rapot)</label>
+            <input type="text" id="set-sign-date" required placeholder="Contoh: Sampang, Juni 2026" class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Petugas Administrasi / TU</label>
+            <input type="text" id="set-treasurer-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-goldJava-500/20">
+          <button type="button" onclick="closeSchoolSettingsModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">
+            Batal
+          </button>
+          <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Simpan Pengaturan Sekolah
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- POP UP 2: PENGATURAN LSP P1 -->
+  <!-- =================================================================== -->
+  <div id="lsp-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-violet-300 shadow-2xl max-w-lg w-full p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3.5 mb-5 border-b border-violet-200">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-sogan-950">Pengaturan LSP P1</h3>
+            <p class="text-xs text-sogan-600">Mengatur logo LSP, tanggal ujian &amp; Ketua LSP P1 pada Kartu Ujian</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeLspSettingsModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="lsp-settings-form" onsubmit="saveLspOnlySettings(event)" class="space-y-4">
+        <div class="p-4 rounded-2xl bg-violet-50/60 border border-violet-200 flex items-center gap-4">
+          <img id="preview-setting-lsp-logo" src="https://placehold.co/80x80/ede9fe/5b21b6?text=LSP" alt="Logo LSP" class="w-16 h-16 rounded-xl object-contain bg-white border border-violet-200 p-1 shrink-0" />
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold text-sogan-950">Logo LSP P1</p>
+            <p class="text-[11px] text-sogan-600">Ditampilkan di pojok kanan atas Kartu Peserta Uji Kompetensi</p>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              Unggah Logo LSP
+              <input type="file" accept="image/*" onchange="handleLogoUpload(event, 'lspLogo')" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Tempat &amp; Tanggal Tanda Tangan (Kartu LSP P1)</label>
+            <input type="text" id="set-lsp-sign-date" required placeholder="Contoh: Sampang, Mei 2026" class="w-full px-3.5 py-2.5 rounded-xl border border-violet-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Ketua LSP P1</label>
+            <input type="text" id="set-lsp-chair" required placeholder="Contoh: Ketua LSP P1 SMK YPE Sampang" class="w-full px-3.5 py-2.5 rounded-xl border border-violet-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-violet-200">
+          <button type="button" onclick="closeLspSettingsModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">
+            Batal
+          </button>
+          <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Simpan Pengaturan LSP
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- POP UP 3: PENGATURAN AKUN LOGIN -->
+  <!-- =================================================================== -->
+  <div id="account-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-rose-200 shadow-2xl max-w-md w-full p-6">
+      <div class="flex items-center justify-between pb-3.5 mb-5 border-b border-rose-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+            <i data-lucide="key-round" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-sogan-950">Pengaturan Akun Login</h3>
+            <p class="text-xs text-sogan-600">Ubah username &amp; password akses administrator</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAccountSettingsModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="account-settings-form" onsubmit="saveAccountSettings(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-sogan-900 mb-1">Username Baru</label>
+          <input type="text" id="set-account-username" required minlength="3" class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-sogan-900 mb-1">Password Baru</label>
+          <input type="password" id="set-account-password" required minlength="4" placeholder="Minimal 4 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-sogan-900 mb-1">Konfirmasi Password Baru</label>
+          <input type="password" id="set-account-confirm" required minlength="4" placeholder="Ulangi password baru" class="w-full px-3.5 py-2.5 rounded-xl border border-goldJava-500/35 text-sm" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-sogan-200">
+          <button type="button" onclick="closeAccountSettingsModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">
+            Batal
+          </button>
+          <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Simpan Akun
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- POP UP 4: PENGATURAN KONEKSI DATABASE SUPABASE -->
+  <!-- =================================================================== -->
+  <div id="supabase-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-emerald-300 shadow-2xl max-w-xl w-full p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3.5 mb-5 border-b border-emerald-200">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-sogan-950">Koneksi Database Supabase</h3>
+            <p class="text-xs text-sogan-600">Hubungkan aplikasi ke Cloud Database Supabase secara real-time</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeSupabaseSettingsModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="supabase-settings-form" onsubmit="saveSupabaseSettings(event)" class="space-y-4">
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+          <p class="font-bold flex items-center gap-1.5">
+            <i data-lucide="info" class="w-4 h-4 text-emerald-700 shrink-0"></i>
+            Panduan Singkat Koneksi Supabase:
+          </p>
+          <p class="leading-relaxed">
+            1. Jalankan skrip SQL pembuatan tabel (<code>students_rapot</code>, <code>students_lsp</code>, <code>app_settings</code>) di <strong>SQL Editor</strong> Supabase.<br/>
+            2. Salin <strong>Project URL</strong> dan <strong>Anon / Publishable Key</strong> dari <em>Project Settings &rarr; API</em> lalu tempel di bawah ini.
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-sogan-900 mb-1">Supabase Project URL</label>
+          <input type="url" id="set-sb-url" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-sogan-900 mb-1">Supabase Anon Public / Publishable Key</label>
+          <textarea id="set-sb-key" rows="3" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... atau sb_publishable_..." class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400"></textarea>
+        </div>
+
+        <div id="sb-test-result" class="hidden p-3 rounded-xl text-xs font-semibold"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-emerald-200">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="disconnectSupabase()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
+              Putuskan Koneksi
+            </button>
+            <button type="button" onclick="uploadLocalDataToSupabase()" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition cursor-pointer" title="Unggah data lokal saat ini ke Supabase">
+              Migrasi Data Lokal &rarr; Cloud
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeSupabaseSettingsModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">
+              Batal
+            </button>
+            <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+              <i data-lucide="plug-zap" class="w-4 h-4"></i>
+              Simpan &amp; Hubungkan
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL TAMBAH / EDIT DATA ADMINISTRASI RAPOT -->
+  <!-- =================================================================== -->
+  <div id="student-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-goldJava-500/40 shadow-2xl max-w-lg w-full p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-goldJava-500/20">
+        <h3 id="student-modal-title" class="text-base font-extrabold text-sogan-950">Tambah Data Administrasi Rapot</h3>
+        <button type="button" onclick="closeStudentModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="student-form" onsubmit="handleStudentFormSubmit(event)" class="space-y-4">
+        <input type="hidden" id="form-student-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">NIS</label>
+            <input type="text" id="form-student-nis" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">NISN</label>
+            <input type="text" id="form-student-nisn" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Lengkap Siswa</label>
+            <input type="text" id="form-student-nama" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Kelas</label>
+            <input type="text" id="form-student-kelas" required placeholder="XII TKJ 1" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Total Biaya (Rp)</label>
+            <input type="number" id="form-student-total" min="0" required oninput="updateModalPreview()" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Total Pembayaran (Rp)</label>
+            <input type="number" id="form-student-paid" min="0" required oninput="updateModalPreview()" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+        </div>
+
+        <!-- Pratinjau Perhitungan Otomatis -->
+        <div class="p-3 rounded-xl bg-sogan-50 border border-goldJava-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="modal-calc-summary" class="font-semibold text-sogan-800">0% &bull; Syarat 75%: Rp 0 &bull; Sisa: Rp 0</span>
+          <span id="modal-status-badge" class="px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800">BELUM MEMENUHI KETENTUAN</span>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeStudentModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm">Simpan Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL TAMBAH / EDIT PESERTA LSP (DENGAN UPLOAD FOTO SISWA) -->
+  <!-- =================================================================== -->
+  <div id="lsp-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl border border-violet-300 shadow-2xl max-w-2xl w-full p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-violet-100">
+        <h3 id="lsp-modal-title" class="text-base font-extrabold text-sogan-950">Tambah Peserta Ujian LSP P1</h3>
+        <button type="button" onclick="closeLspModal()" class="p-1.5 rounded-lg text-sogan-600 hover:bg-sogan-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="lsp-form" onsubmit="handleLspFormSubmit(event)" class="space-y-4">
+        <input type="hidden" id="form-lsp-id" />
+        <input type="hidden" id="form-lsp-foto-data" />
+
+        <!-- Pas Foto 3x4 Peserta -->
+        <div class="p-3.5 rounded-2xl bg-violet-50/70 border border-violet-200 flex items-center gap-4">
+          <img id="form-lsp-foto-preview" src="https://placehold.co/90x120/fef3c7/92400e?text=3x4" alt="Preview Pas Foto" class="w-16 h-20 rounded-lg object-cover bg-white border border-violet-300 shrink-0" />
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold text-sogan-950">Pas Foto Siswa (Ukuran 3 &times; 4)</p>
+            <p class="text-[11px] text-sogan-600">Otomatis dicetak pada Kartu Peserta Uji Kompetensi LSP P1</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                Pilih Foto
+                <input type="file" accept="image/*" onchange="handleModalLspPhotoChange(event)" class="hidden" />
+              </label>
+              <button type="button" onclick="clearModalLspPhoto()" class="px-2.5 py-1.5 rounded-lg bg-white border border-sogan-300 text-sogan-700 text-xs font-semibold hover:bg-sogan-50">
+                Hapus Foto
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">NIS</label>
+            <input type="text" id="form-lsp-nis" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">NISN</label>
+            <input type="text" id="form-lsp-nisn" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Nama Lengkap Siswa</label>
+            <input type="text" id="form-lsp-nama" required class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Kelas</label>
+            <input type="text" id="form-lsp-kelas" required placeholder="XII TKJ 1" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Tempat / Tanggal Lahir</label>
+            <input type="text" id="form-lsp-ttl" placeholder="Cilacap, 14 Agustus 2007" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Alamat Lengkap</label>
+            <input type="text" id="form-lsp-alamat" placeholder="Jl. Raya Sampang, Cilacap" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Ruang Ujian</label>
+            <input type="text" id="form-lsp-ruang" required placeholder="Lab Komputer 1" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Skema / Materi Ujian</label>
+            <input type="text" id="form-lsp-ujian" required placeholder="Sertifikasi Kompetensi Klaster Jaringan" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-sogan-900 mb-1">Waktu Ujian</label>
+            <input type="text" id="form-lsp-waktu" required placeholder="Senin, 18 Mei 2026 • 07.30 - 11.30 WIB" class="w-full px-3 py-2 rounded-xl border border-goldJava-500/35 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeLspModal()" class="px-4 py-2 rounded-xl border border-sogan-300 text-sogan-800 text-xs font-bold hover:bg-sogan-50">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm">Simpan Peserta LSP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- JAVASCRIPT UTAMA APLIKASI (TERINTEGRASI SUPABASE FULL CRUD) -->
+  <!-- =================================================================== -->
+  <script>
+    // =====================================================================
+    // KONFIGURASI KONEKSI DATABASE SUPABASE
+    // =====================================================================
+    const STORAGE_KEYS = {
+      school: 'ype_school_identity_v2',
+      rapot: 'ype_students_rapot_v2',
+      lsp: 'ype_students_lsp_v2',
+      authCreds: 'ype_admin_credentials_v1',
+      authSession: 'ype_admin_logged_in_v1',
+      supabaseCfg: 'ype_supabase_config_v1'
+    };
+
+    const DEFAULT_SUPABASE_CONFIG = {
+      url: '',
+      anonKey: '',
+      rapotTable: 'students_rapot',
+      lspTable: 'students_lsp',
+      settingsTable: 'app_settings'
+    };
+
+    let supabaseConfig = loadFromStorage(STORAGE_KEYS.supabaseCfg, DEFAULT_SUPABASE_CONFIG);
+    if (DEFAULT_SUPABASE_CONFIG.url && !supabaseConfig.url) {
+      supabaseConfig.url = DEFAULT_SUPABASE_CONFIG.url;
+    }
+    if (DEFAULT_SUPABASE_CONFIG.anonKey && !supabaseConfig.anonKey) {
+      supabaseConfig.anonKey = DEFAULT_SUPABASE_CONFIG.anonKey;
+    }
+
+    let supabaseClient = null;
+    let isSupabaseConnected = false;
+
+    function initSupabaseClient() {
+      supabaseClient = null;
+      isSupabaseConnected = false;
+      if (supabaseConfig.url && supabaseConfig.anonKey && window.supabase) {
+        try {
+          supabaseClient = window.supabase.createClient(
+            supabaseConfig.url.trim(),
+            supabaseConfig.anonKey.trim()
+          );
+          return true;
+        } catch (err) {
+          console.error('Gagal menginisialisasi klien Supabase:', err);
+          return false;
+        }
+      }
+      return false;
+    }
+
+    function updateDbStatusBadge(connected, customText = null) {
+      isSupabaseConnected = connected;
+      const dot = document.getElementById('db-status-dot');
+      const txt = document.getElementById('db-status-text');
+      if (!dot || !txt) return;
+      if (connected) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse';
+        txt.textContent = customText || 'Supabase Cloud Aktif';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
+        txt.textContent = customText || 'Penyimpanan Lokal Aktif';
+      }
+    }
+
+    // =====================================================================
+    // IDENTITAS SEKOLAH & DATA DEFAULT
+    // =====================================================================
+    const DEFAULT_AUTH_CREDENTIALS = {
+      username: 'admin',
+      password: 'admin123'
+    };
+
+    const DEFAULT_SCHOOL_IDENTITY = {
+      yayasan: 'YAYASAN PENDIDIKAN EKONOMI (YPE)',
+      schoolName: 'SMK YPE SAMPANG',
+      address: 'Jl. Tugu Barat No. 24 Sampang, Cilacap - Jawa Tengah',
+      semester: 'SEMESTER GENAP TAHUN PELAJARAN 2025/2026',
+      signDate: 'Sampang, Juni 2026',
+      lspSignDate: 'Sampang, Mei 2026',
+      treasurerName: 'Petugas Administrasi / TU',
+      lspChair: 'Ketua LSP P1 SMK YPE Sampang',
+      schoolLogo: 'https://placehold.co/80x80/fef3c7/92400e?text=YPE',
+      lspLogo: 'https://placehold.co/80x80/ede9fe/5b21b6?text=LSP'
+    };
+
+    const DEFAULT_RAPOT_STUDENTS = [
+      { id: 'r-1', nis: '23241001', nisn: '0078123401', nama: 'Ahmad Fauzan Pratama', kelas: 'XII TKJ 1', total_biaya: 4000000, total_bayar: 3200000 },
+      { id: 'r-2', nis: '23241002', nisn: '0078123402', nama: 'Siti Nurhaliza Putri', kelas: 'XII TKJ 1', total_biaya: 4000000, total_bayar: 2400000 },
+      { id: 'r-3', nis: '23241003', nisn: '0078123403', nama: 'Bagas Saputra Wijaya', kelas: 'XII AKL 1', total_biaya: 3800000, total_bayar: 3800000 },
+      { id: 'r-4', nis: '23241004', nisn: '0078123404', nama: 'Dewi Anggraini Kusuma', kelas: 'XII OTKP 1', total_biaya: 3800000, total_bayar: 2000000 }
+    ];
+
+    const DEFAULT_LSP_STUDENTS = [
+      {
+        id: 'l-1',
+        nis: '23241001',
+        nisn: '0078123401',
+        nama: 'Ahmad Fauzan Pratama',
+        kelas: 'XII TKJ 1',
+        ttl: 'Cilacap, 14 Agustus 2007',
+        alamat: 'Jl. Merpati No. 12 Sampang, Cilacap',
+        ruang: 'Lab Komputer 1',
+        ujian: 'Sertifikasi Kompetensi Klaster Jaringan',
+        waktu_ujian: 'Senin, 18 Mei 2026 • 07.30 - 11.30 WIB',
+        foto: ''
+      },
+      {
+        id: 'l-2',
+        nis: '23241003',
+        nisn: '0078123403',
+        nama: 'Bagas Saputra Wijaya',
+        kelas: 'XII AKL 1',
+        ttl: 'Banyumas, 22 Oktober 2007',
+        alamat: 'Desa Karangjati RT 03/02 Sampang',
+        ruang: 'Lab Akuntansi 2',
+        ujian: 'Sertifikasi Kompetensi Teknisi Akuntansi',
+        waktu_ujian: 'Selasa, 19 Mei 2026 • 07.30 - 11.30 WIB',
+        foto: ''
+      }
+    ];
+
+    let schoolIdentity = loadFromStorage(STORAGE_KEYS.school, DEFAULT_SCHOOL_IDENTITY);
+    let students = loadFromStorage(STORAGE_KEYS.rapot, DEFAULT_RAPOT_STUDENTS);
+    let lspStudents = loadFromStorage(STORAGE_KEYS.lsp, DEFAULT_LSP_STUDENTS);
+    let authCredentials = loadFromStorage(STORAGE_KEYS.authCreds, DEFAULT_AUTH_CREDENTIALS);
+
+    let currentView = 'dashboard';
+    let currentDataSubTab = 'rapot';
+    let eligibilityChartInstance = null;
+    let classChartInstance = null;
+    let confirmCallback = null;
+
+    // =====================================================================
+    // LAPISAN SINKRONISASI SUPABASE (CLOUD DATABASE)
+    // =====================================================================
+    async function syncAllFromSupabase(showFeedback = false) {
+      if (!supabaseClient) {
+        updateDbStatusBadge(false);
+        return false;
+      }
+
+      const syncIcon = document.getElementById('db-sync-icon');
+      if (syncIcon) syncIcon.classList.add('animate-spin');
+
+      try {
+        const { data: rapotRows, error: rapotErr } = await supabaseClient
+          .from(supabaseConfig.rapotTable || 'students_rapot')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (rapotErr) throw rapotErr;
+
+        const { data: lspRows, error: lspErr } = await supabaseClient
+          .from(supabaseConfig.lspTable || 'students_lsp')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (lspErr) throw lspErr;
+
+        const { data: settingsRows, error: setErr } = await supabaseClient
+          .from(supabaseConfig.settingsTable || 'app_settings')
+          .select('*')
+          .eq('id', 'main_config')
+          .maybeSingle();
+
+        if (setErr && setErr.code !== 'PGRST116') {
+          console.warn('Info tabel app_settings:', setErr.message);
+        }
+
+        students = (rapotRows || []).map(r => ({
+          id: String(r.id),
+          nis: r.nis || '',
+          nisn: r.nisn || '',
+          nama: r.nama || '',
+          kelas: r.kelas || '',
+          total_biaya: Number(r.total_biaya) || 0,
+          total_bayar: Number(r.total_bayar) || 0
+        }));
+        saveToStorage(STORAGE_KEYS.rapot, students);
+
+        lspStudents = (lspRows || []).map(l => ({
+          id: String(l.id),
+          nis: l.nis || '',
+          nisn: l.nisn || '',
+          nama: l.nama || '',
+          kelas: l.kelas || '',
+          ttl: l.ttl || '',
+          alamat: l.alamat || '',
+          ruang: l.ruang || '',
+          ujian: l.ujian || '',
+          waktu_ujian: l.waktu_ujian || '',
+          foto: l.foto || ''
+        }));
+        saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+
+        if (settingsRows) {
+          if (settingsRows.school_identity && typeof settingsRows.school_identity === 'object') {
+            schoolIdentity = { ...DEFAULT_SCHOOL_IDENTITY, ...settingsRows.school_identity };
+            saveToStorage(STORAGE_KEYS.school, schoolIdentity);
+            applySchoolIdentityToUI();
+          }
+          if (settingsRows.admin_credentials && typeof settingsRows.admin_credentials === 'object') {
+            authCredentials = { ...DEFAULT_AUTH_CREDENTIALS, ...settingsRows.admin_credentials };
+            saveToStorage(STORAGE_KEYS.authCreds, authCredentials);
+          }
+        }
+
+        updateDbStatusBadge(true, 'Supabase Terhubung');
+        refreshClassFilterOptions();
+        if (currentView === 'dashboard') updateDashboard();
+        if (currentView === 'data-admin') {
+          renderRapotTable();
+          renderLspTable();
+        }
+        if (currentView === 'cetak-rapot') renderRapotPrintPreview();
+        if (currentView === 'cetak-lsp') renderLspPrintPreview();
+
+        if (showFeedback) {
+          showToast(`Sinkronisasi berhasil (${students.length} rapot, ${lspStudents.length} LSP).`, 'success');
+        }
+        return true;
+      } catch (err) {
+        console.error('Supabase sync error:', err);
+        updateDbStatusBadge(false, 'Gagal Konek Supabase');
+        if (showFeedback) {
+          showToast(`Gagal terhubung ke Supabase: ${err.message || 'Periksa URL, Key, & Tabel SQL'}`, 'error');
+        }
+        return false;
+      } finally {
+        if (syncIcon) syncIcon.classList.remove('animate-spin');
+      }
+    }
+
+    async function syncSettingsToSupabase() {
+      if (!supabaseClient) return;
+      try {
+        const { error } = await supabaseClient
+          .from(supabaseConfig.settingsTable || 'app_settings')
+          .upsert({
+            id: 'main_config',
+            school_identity: schoolIdentity,
+            admin_credentials: authCredentials,
+            updated_at: new Date().toISOString()
+          });
+        if (error) throw error;
+      } catch (err) {
+        console.warn('Gagal menyinkronkan pengaturan ke Supabase:', err.message);
+      }
+    }
+
+    function openSupabaseSettingsModal() {
+      toggleMobileSidebar(false);
+      document.getElementById('set-sb-url').value = supabaseConfig.url || '';
+      document.getElementById('set-sb-key').value = supabaseConfig.anonKey || '';
+      const resBox = document.getElementById('sb-test-result');
+      if (resBox) resBox.classList.add('hidden');
+      const modal = document.getElementById('supabase-settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeSupabaseSettingsModal() {
+      const modal = document.getElementById('supabase-settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveSupabaseSettings(event) {
+      event.preventDefault();
+      const url = document.getElementById('set-sb-url').value.trim();
+      const anonKey = document.getElementById('set-sb-key').value.trim();
+      const resBox = document.getElementById('sb-test-result');
+
+      if (!url || !anonKey) {
+        showToast('Harap isi Project URL dan Anon Key Supabase.', 'error');
+        return;
+      }
+
+      supabaseConfig.url = url;
+      supabaseConfig.anonKey = anonKey;
+      saveToStorage(STORAGE_KEYS.supabaseCfg, supabaseConfig);
+
+      initSupabaseClient();
+      if (resBox) {
+        resBox.className = 'p-3 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900';
+        resBox.textContent = 'Menguji koneksi & mengambil data dari Supabase...';
+        resBox.classList.remove('hidden');
+      }
+
+      const ok = await syncAllFromSupabase(false);
+      if (ok) {
+        if (resBox) {
+          resBox.className = 'p-3 rounded-xl text-xs font-semibold bg-emerald-50 border border-emerald-300 text-emerald-900';
+          resBox.textContent = `Berhasil terhubung ke Supabase! Ditemukan ${students.length} data rapot & ${lspStudents.length} peserta LSP.`;
+        }
+        showToast('Database Supabase berhasil dihubungkan!', 'success');
+        setTimeout(() => closeSupabaseSettingsModal(), 1100);
+      } else {
+        if (resBox) {
+          resBox.className = 'p-3 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-300 text-rose-800';
+          resBox.textContent = 'Koneksi gagal! Pastikan Project URL, Anon Key benar, dan tabel SQL sudah dibuat.';
+        }
+      }
+    }
+
+    function disconnectSupabase() {
+      openConfirmModal(
+        'Putuskan Koneksi Supabase',
+        'Aplikasi akan kembali menggunakan penyimpanan lokal browser. Data di cloud Supabase tetap aman.',
+        () => {
+          supabaseConfig.url = '';
+          supabaseConfig.anonKey = '';
+          saveToStorage(STORAGE_KEYS.supabaseCfg, supabaseConfig);
+          supabaseClient = null;
+          updateDbStatusBadge(false);
+          closeSupabaseSettingsModal();
+          showToast('Koneksi Supabase diputuskan. Mode lokal aktif.', 'info');
+        }
+      );
+    }
+
+    async function uploadLocalDataToSupabase() {
+      if (!supabaseClient) {
+        showToast('Hubungkan Supabase terlebih dahulu sebelum migrasi data.', 'error');
+        return;
+      }
+      openConfirmModal(
+        'Migrasi Data Lokal ke Supabase',
+        `Kirim ${students.length} data rapot, ${lspStudents.length} peserta LSP, dan pengaturan sekolah saat ini ke database Supabase?`,
+        async () => {
+          try {
+            if (students.length > 0) {
+              const rapotPayload = students.map(s => ({
+                id: String(s.id),
+                nis: s.nis || '',
+                nisn: s.nisn || '',
+                nama: s.nama || '',
+                kelas: s.kelas || '',
+                total_biaya: Number(s.total_biaya) || 0,
+                total_bayar: Number(s.total_bayar) || 0
+              }));
+              const { error: rErr } = await supabaseClient
+                .from(supabaseConfig.rapotTable || 'students_rapot')
+                .upsert(rapotPayload);
+              if (rErr) throw rErr;
+            }
+
+            if (lspStudents.length > 0) {
+              const lspPayload = lspStudents.map(l => ({
+                id: String(l.id),
+                nis: l.nis || '',
+                nisn: l.nisn || '',
+                nama: l.nama || '',
+                kelas: l.kelas || '',
+                ttl: l.ttl || '',
+                alamat: l.alamat || '',
+                ruang: l.ruang || '',
+                ujian: l.ujian || '',
+                waktu_ujian: l.waktu_ujian || '',
+                foto: l.foto || ''
+              }));
+              const { error: lErr } = await supabaseClient
+                .from(supabaseConfig.lspTable || 'students_lsp')
+                .upsert(lspPayload);
+              if (lErr) throw lErr;
+            }
+
+            await syncSettingsToSupabase();
+            showToast('Seluruh data lokal & pengaturan berhasil dimigrasi ke Supabase!', 'success');
+            await syncAllFromSupabase(false);
+          } catch (err) {
+            showToast(`Gagal migrasi ke Supabase: ${err.message}`, 'error');
+          }
+        }
+      );
+    }
+
+    // =====================================================================
+    // HELPER PENYIMPANAN & FORMATTER
+    // =====================================================================
+    function loadFromStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return JSON.parse(JSON.stringify(fallback));
+        return JSON.parse(raw);
+      } catch (e) {
+        return JSON.parse(JSON.stringify(fallback));
+      }
+    }
+
+    function saveToStorage(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+      } catch (e) {
+        showToast('Penyimpanan browser penuh. Kompres atau kurangi ukuran foto.', 'error');
+      }
+    }
+
+    function formatRupiah(num) {
+      const val = Math.max(0, Math.round(Number(num) || 0));
+      return 'Rp ' + val.toLocaleString('id-ID');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function calcStudentMetrics(s) {
+      const total = Math.max(0, Number(s.total_biaya) || 0);
+      const paid = Math.max(0, Number(s.total_bayar) || 0);
+      const syarat75 = Math.round(total * 0.75);
+      const sisa = Math.max(0, total - paid);
+      const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+      const eligible = pct >= 75;
+      return { total, paid, syarat75, sisa, pct, eligible };
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-700'
+        : type === 'info'
+          ? 'bg-sky-600 text-white border-sky-700'
+          : 'bg-emerald-600 text-white border-emerald-700';
+      toast.className = `px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300 ${colors}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal(confirmed) {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (confirmed && typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+      confirmCallback = null;
+    }
+
+    // =====================================================================
+    // NAVIGASI & SIDEBAR
+    // =====================================================================
+    function toggleMobileSidebar(open) {
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function toggleSubmenu(submenuId, chevronId) {
+      const sub = document.getElementById(submenuId);
+      const chev = document.getElementById(chevronId);
+      if (!sub) return;
+      sub.classList.toggle('hidden');
+      if (chev) chev.classList.toggle('rotate-180');
+    }
+
+    function navigateTo(view, subOption = null) {
+      currentView = view;
+      toggleMobileSidebar(false);
+
+      ['dashboard', 'data-admin', 'cetak-rapot', 'cetak-lsp'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.nav-item, .subnav-item').forEach(btn => {
+        btn.classList.remove('bg-white', 'border-goldJava-500/60', 'shadow-xs', 'text-amber-900');
+      });
+
+      const activeViewEl = document.getElementById(`view-${view}`);
+      if (activeViewEl) activeViewEl.classList.remove('hidden');
+
+      const titleEl = document.getElementById('page-header-title');
+      const subtitleEl = document.getElementById('page-header-subtitle');
+
+      if (view === 'dashboard') {
+        document.getElementById('nav-dashboard')?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs');
+        titleEl.textContent = 'Dashboard Administrasi';
+        subtitleEl.textContent = 'Ringkasan kelayakan pengambilan rapot & sertifikasi LSP P1';
+        updateDashboard();
+      } else if (view === 'data-admin') {
+        document.getElementById('nav-data-admin')?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs');
+        titleEl.textContent = 'Data Administrasi Siswa';
+        subtitleEl.textContent = 'Kelola data administrasi pengambilan rapot & peserta ujian LSP P1';
+        switchDataSubTab(subOption || currentDataSubTab);
+      } else if (view === 'cetak-rapot') {
+        document.getElementById('nav-cetak-rapot')?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs');
+        titleEl.textContent = 'Cetak Kartu Pengambilan Rapot';
+        subtitleEl.textContent = 'Pratinjau & cetak kartu pengambilan rapot format 4 kartu per lembar A4';
+        const statusSelect = document.getElementById('print-rapot-status');
+        if (subOption && statusSelect) {
+          statusSelect.value = subOption;
+        }
+        const activeStatus = statusSelect ? statusSelect.value : 'all';
+        document.getElementById(`subnav-rapot-${activeStatus}`)?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs');
+        renderRapotPrintPreview();
+      } else if (view === 'cetak-lsp') {
+        document.getElementById('nav-cetak-lsp')?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs');
+        titleEl.textContent = 'Cetak Kartu Ujian LSP P1';
+        subtitleEl.textContent = 'Pratinjau & cetak kartu peserta uji kompetensi LSP P1 (4 kartu per lembar A4)';
+        renderLspPrintPreview();
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function switchDataSubTab(subTab) {
+      currentDataSubTab = subTab === 'lsp' ? 'lsp' : 'rapot';
+
+      const panelRapot = document.getElementById('panel-admin-rapot');
+      const panelLsp = document.getElementById('panel-admin-lsp');
+      const subnavRapot = document.getElementById('subnav-admin-rapot');
+      const subnavLsp = document.getElementById('subnav-admin-lsp');
+      const iconWrap = document.getElementById('data-admin-active-icon');
+      const titleEl = document.getElementById('data-admin-active-title');
+      const descEl = document.getElementById('data-admin-active-desc');
+
+      subnavRapot?.classList.remove('bg-white', 'border-goldJava-500/60', 'shadow-xs', 'text-amber-900');
+      subnavLsp?.classList.remove('bg-white', 'border-goldJava-500/60', 'shadow-xs', 'text-amber-900');
+
+      if (currentDataSubTab === 'lsp') {
+        panelRapot?.classList.add('hidden');
+        panelLsp?.classList.remove('hidden');
+        subnavLsp?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs', 'text-amber-900');
+        if (iconWrap) {
+          iconWrap.className = 'w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="award" class="w-4 h-4"></i>';
+        }
+        if (titleEl) titleEl.textContent = 'Data Administrasi LSP P1';
+        if (descEl) descEl.textContent = 'Kelola data peserta uji kompetensi & unggah pas foto siswa 3 × 4';
+        renderLspTable();
+      } else {
+        panelLsp?.classList.add('hidden');
+        panelRapot?.classList.remove('hidden');
+        subnavRapot?.classList.add('bg-white', 'border-goldJava-500/60', 'shadow-xs', 'text-amber-900');
+        if (iconWrap) {
+          iconWrap.className = 'w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="file-spreadsheet" class="w-4 h-4"></i>';
+        }
+        if (titleEl) titleEl.textContent = 'Data Administrasi Rapot';
+        if (descEl) descEl.textContent = 'Kelola data pembayaran & status kelayakan pengambilan rapot siswa';
+        renderRapotTable();
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function applySchoolIdentityToUI() {
+      const sidebarName = document.getElementById('sidebar-school-name');
+      const sidebarSem = document.getElementById('sidebar-school-semester');
+      const sidebarLogo = document.getElementById('sidebar-school-logo');
+      const dashName = document.getElementById('dash-school-name');
+      const loginName = document.getElementById('login-school-name');
+      const loginLogo = document.getElementById('login-school-logo');
+
+      if (sidebarName) sidebarName.textContent = schoolIdentity.schoolName || 'SMK YPE SAMPANG';
+      if (sidebarSem) sidebarSem.textContent = schoolIdentity.semester || '';
+      if (sidebarLogo && schoolIdentity.schoolLogo) sidebarLogo.src = schoolIdentity.schoolLogo;
+      if (dashName) dashName.textContent = schoolIdentity.schoolName || 'SMK YPE SAMPANG';
+      if (loginName) loginName.textContent = schoolIdentity.schoolName || 'SMK YPE SAMPANG';
+      if (loginLogo && schoolIdentity.schoolLogo) loginLogo.src = schoolIdentity.schoolLogo;
+    }
+
+    // =====================================================================
+    // SISTEM AUTENTIKASI LOGIN & PENGATURAN AKUN
+    // =====================================================================
+    function checkAuthSession() {
+      const isLoggedIn = sessionStorage.getItem(STORAGE_KEYS.authSession) === 'true';
+      const loginScreen = document.getElementById('login-screen');
+      if (!loginScreen) return;
+      if (isLoggedIn) {
+        loginScreen.classList.add('hidden');
+      } else {
+        loginScreen.classList.remove('hidden');
+      }
+    }
+
+    function toggleLoginPasswordVisibility() {
+      const pwdInput = document.getElementById('login-password');
+      const eyeIcon = document.getElementById('login-eye-icon');
+      if (!pwdInput) return;
+      if (pwdInput.type === 'password') {
+        pwdInput.type = 'text';
+        if (eyeIcon) eyeIcon.setAttribute('data-lucide', 'eye-off');
+      } else {
+        pwdInput.type = 'password';
+        if (eyeIcon) eyeIcon.setAttribute('data-lucide', 'eye');
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function handleLoginSubmit(event) {
+      event.preventDefault();
+      const inputUser = document.getElementById('login-username').value.trim();
+      const inputPass = document.getElementById('login-password').value;
+      const errorBox = document.getElementById('login-error-box');
+
+      if (inputUser === authCredentials.username && inputPass === authCredentials.password) {
+        if (errorBox) errorBox.classList.add('hidden');
+        sessionStorage.setItem(STORAGE_KEYS.authSession, 'true');
+        document.getElementById('login-form').reset();
+        checkAuthSession();
+        showToast(`Selamat datang, ${authCredentials.username}!`, 'success');
+      } else {
+        if (errorBox) errorBox.classList.remove('hidden');
+        document.getElementById('login-password').value = '';
+        document.getElementById('login-password').focus();
+      }
+    }
+
+    function handleLogout() {
+      openConfirmModal('Keluar dari Sistem', 'Apakah Anda yakin ingin keluar (Logout) dari halaman administrasi?', () => {
+        sessionStorage.removeItem(STORAGE_KEYS.authSession);
+        toggleMobileSidebar(false);
+        checkAuthSession();
+        showToast('Anda telah keluar dari sistem.', 'info');
+      });
+    }
+
+    function openAccountSettingsModal() {
+      toggleMobileSidebar(false);
+      document.getElementById('set-account-username').value = authCredentials.username || 'admin';
+      document.getElementById('set-account-password').value = '';
+      document.getElementById('set-account-confirm').value = '';
+      const modal = document.getElementById('account-settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeAccountSettingsModal() {
+      const modal = document.getElementById('account-settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveAccountSettings(event) {
+      event.preventDefault();
+      const newUser = document.getElementById('set-account-username').value.trim();
+      const newPass = document.getElementById('set-account-password').value;
+      const confirmPass = document.getElementById('set-account-confirm').value;
+
+      if (newPass !== confirmPass) {
+        showToast('Konfirmasi password baru tidak cocok!', 'error');
+        return;
+      }
+
+      authCredentials = { username: newUser, password: newPass };
+      saveToStorage(STORAGE_KEYS.authCreds, authCredentials);
+      syncSettingsToSupabase();
+      closeAccountSettingsModal();
+      showToast('Username & password berhasil diperbarui.', 'success');
+    }
+
+    function openSchoolSettingsModal() {
+      toggleMobileSidebar(false);
+      document.getElementById('set-yayasan').value = schoolIdentity.yayasan || '';
+      document.getElementById('set-school-name').value = schoolIdentity.schoolName || '';
+      document.getElementById('set-school-address').value = schoolIdentity.address || '';
+      document.getElementById('set-semester').value = schoolIdentity.semester || '';
+      document.getElementById('set-sign-date').value = schoolIdentity.signDate || '';
+      document.getElementById('set-treasurer-name').value = schoolIdentity.treasurerName || '';
+      document.getElementById('preview-setting-school-logo').src = schoolIdentity.schoolLogo;
+
+      const modal = document.getElementById('school-settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeSchoolSettingsModal() {
+      const modal = document.getElementById('school-settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openLspSettingsModal() {
+      toggleMobileSidebar(false);
+      document.getElementById('set-lsp-sign-date').value = schoolIdentity.lspSignDate || schoolIdentity.signDate || '';
+      document.getElementById('set-lsp-chair').value = schoolIdentity.lspChair || '';
+      document.getElementById('preview-setting-lsp-logo').src = schoolIdentity.lspLogo;
+
+      const modal = document.getElementById('lsp-settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeLspSettingsModal() {
+      const modal = document.getElementById('lsp-settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleLogoUpload(event, field) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      compressImageFile(file, 240, 0.85, (dataUrl) => {
+        schoolIdentity[field] = dataUrl;
+        if (field === 'schoolLogo') {
+          document.getElementById('preview-setting-school-logo').src = dataUrl;
+        } else {
+          document.getElementById('preview-setting-lsp-logo').src = dataUrl;
+        }
+        showToast('Logo berhasil dimuat. Klik tombol Simpan.', 'info');
+      });
+    }
+
+    function saveSchoolOnlySettings(event) {
+      event.preventDefault();
+      schoolIdentity.yayasan = document.getElementById('set-yayasan').value.trim();
+      schoolIdentity.schoolName = document.getElementById('set-school-name').value.trim();
+      schoolIdentity.address = document.getElementById('set-school-address').value.trim();
+      schoolIdentity.semester = document.getElementById('set-semester').value.trim();
+      schoolIdentity.signDate = document.getElementById('set-sign-date').value.trim();
+      schoolIdentity.treasurerName = document.getElementById('set-treasurer-name').value.trim();
+
+      saveToStorage(STORAGE_KEYS.school, schoolIdentity);
+      syncSettingsToSupabase();
+      applySchoolIdentityToUI();
+      if (currentView === 'cetak-rapot') renderRapotPrintPreview();
+      if (currentView === 'cetak-lsp') renderLspPrintPreview();
+      closeSchoolSettingsModal();
+      showToast('Pengaturan sekolah berhasil disimpan.', 'success');
+    }
+
+    function saveLspOnlySettings(event) {
+      event.preventDefault();
+      schoolIdentity.lspSignDate = document.getElementById('set-lsp-sign-date').value.trim();
+      schoolIdentity.lspChair = document.getElementById('set-lsp-chair').value.trim();
+
+      saveToStorage(STORAGE_KEYS.school, schoolIdentity);
+      syncSettingsToSupabase();
+      if (currentView === 'cetak-lsp') renderLspPrintPreview();
+      closeLspSettingsModal();
+      showToast('Pengaturan LSP P1 berhasil disimpan.', 'success');
+    }
+
+    function refreshClassFilterOptions() {
+      const rapotClasses = [...new Set(students.map(s => s.kelas).filter(Boolean))].sort();
+      ['rapot-filter-class', 'print-rapot-class'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prev = sel.value;
+        sel.innerHTML = '<option value="all">Semua Kelas</option>' +
+          rapotClasses.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (rapotClasses.includes(prev)) sel.value = prev;
+      });
+
+      const lspClasses = [...new Set(lspStudents.map(s => s.kelas).filter(Boolean))].sort();
+      ['lsp-filter-class', 'print-lsp-class'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prev = sel.value;
+        sel.innerHTML = '<option value="all">Semua Kelas</option>' +
+          lspClasses.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (lspClasses.includes(prev)) sel.value = prev;
+      });
+    }
+
+    // =====================================================================
+    // DASHBOARD & GRAFIK
+    // =====================================================================
+    function updateDashboard() {
+      const totalStudents = students.length;
+      let eligibleCount = 0;
+      let ineligibleCount = 0;
+      let totalPaidSum = 0;
+      const classMap = {};
+
+      students.forEach(s => {
+        const m = calcStudentMetrics(s);
+        totalPaidSum += m.paid;
+        const cls = s.kelas || 'Lainnya';
+        if (!classMap[cls]) classMap[cls] = { eligible: 0, ineligible: 0 };
+        if (m.eligible) {
+          eligibleCount++;
+          classMap[cls].eligible++;
+        } else {
+          ineligibleCount++;
+          classMap[cls].ineligible++;
+        }
+      });
+
+      const eligiblePct = totalStudents > 0 ? Math.round((eligibleCount / totalStudents) * 100) : 0;
+      const ineligiblePct = totalStudents > 0 ? 100 - eligiblePct : 0;
+
+      document.getElementById('stat-total-students').textContent = totalStudents;
+      document.getElementById('stat-eligible-students').textContent = eligibleCount;
+      document.getElementById('stat-eligible-pct').textContent = `${eligiblePct}% dari total siswa (≥75%)`;
+      document.getElementById('stat-ineligible-students').textContent = ineligibleCount;
+      document.getElementById('stat-ineligible-pct').textContent = `${ineligiblePct}% pembayaran <75%`;
+      document.getElementById('stat-total-paid').textContent = formatRupiah(totalPaidSum);
+      document.getElementById('stat-total-lsp').textContent = `Peserta LSP P1: ${lspStudents.length} Siswa`;
+
+      const donutCtx = document.getElementById('eligibilityChart');
+      if (donutCtx && window.Chart) {
+        if (eligibilityChartInstance) eligibilityChartInstance.destroy();
+        eligibilityChartInstance = new Chart(donutCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['MEMENUHI KETENTUAN (≥75%)', 'BELUM MEMENUHI KETENTUAN (<75%)'],
+            datasets: [{
+              data: [eligibleCount, ineligibleCount],
+              backgroundColor: ['#10b981', '#f43f5e'],
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } }
+          }
+        });
+      }
+
+      const barCtx = document.getElementById('classChart');
+      if (barCtx && window.Chart) {
+        if (classChartInstance) classChartInstance.destroy();
+        const labels = Object.keys(classMap).sort();
+        classChartInstance = new Chart(barCtx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'MEMENUHI KETENTUAN',
+                data: labels.map(k => classMap[k].eligible),
+                backgroundColor: '#10b981',
+                borderRadius: 6
+              },
+              {
+                label: 'BELUM MEMENUHI KETENTUAN',
+                data: labels.map(k => classMap[k].ineligible),
+                backgroundColor: '#f43f5e',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { stacked: true, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+            },
+            plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } }
+          }
+        });
+      }
+    }
+
+    // =====================================================================
+    // CRUD DATA ADMINISTRASI RAPOT
+    // =====================================================================
+    function renderRapotTable() {
+      const tbody = document.getElementById('rapot-table-body');
+      if (!tbody) return;
+
+      const query = (document.getElementById('rapot-search-input')?.value || '').toLowerCase().trim();
+      const clsFilter = document.getElementById('rapot-filter-class')?.value || 'all';
+      const statusFilter = document.getElementById('rapot-filter-status')?.value || 'all';
+
+      const filtered = students.filter(s => {
+        const m = calcStudentMetrics(s);
+        const matchQuery = !query ||
+          (s.nis || '').toLowerCase().includes(query) ||
+          (s.nisn || '').toLowerCase().includes(query) ||
+          (s.nama || '').toLowerCase().includes(query) ||
+          (s.kelas || '').toLowerCase().includes(query);
+        const matchClass = clsFilter === 'all' || s.kelas === clsFilter;
+        const matchStatus = statusFilter === 'all' || (statusFilter === 'memenuhi' ? m.eligible : !m.eligible);
+        return matchQuery && matchClass && matchStatus;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="12" class="py-8 text-center text-sogan-600 text-xs">Tidak ada data siswa yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, idx) => {
+        const m = calcStudentMetrics(s);
+        const badge = m.eligible
+          ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">MEMENUHI KETENTUAN</span>'
+          : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 whitespace-nowrap">BELUM MEMENUHI KETENTUAN</span>';
+
+        return `
+          <tr class="hover:bg-amber-50/50 transition">
+            <td class="py-2.5 px-3 text-center font-semibold text-sogan-700">${idx + 1}</td>
+            <td class="py-2.5 px-3 font-medium whitespace-nowrap">${escapeHtml(s.nis || '-')}</td>
+            <td class="py-2.5 px-3 font-medium whitespace-nowrap">${escapeHtml(s.nisn || '-')}</td>
+            <td class="py-2.5 px-3 font-bold text-sogan-950 whitespace-nowrap">${escapeHtml(s.nama)}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md bg-sogan-100 text-sogan-900 font-semibold">${escapeHtml(s.kelas)}</span></td>
+            <td class="py-2.5 px-3 text-right font-medium whitespace-nowrap">${formatRupiah(m.total)}</td>
+            <td class="py-2.5 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">${formatRupiah(m.paid)}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-amber-800 whitespace-nowrap">${formatRupiah(m.syarat75)}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-rose-700 whitespace-nowrap">${formatRupiah(m.sisa)}</td>
+            <td class="py-2.5 px-3 text-center font-extrabold">${m.pct}%</td>
+            <td class="py-2.5 px-3 text-center">${badge}</td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" onclick="openStudentModal('${escapeHtml(s.id)}')" title="Edit" class="p-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="button" onclick="deleteStudent('${escapeHtml(s.id)}')" title="Hapus" class="p-1.5 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function updateModalPreview() {
+      const total = Math.max(0, Number(document.getElementById('form-student-total')?.value) || 0);
+      const paid = Math.max(0, Number(document.getElementById('form-student-paid')?.value) || 0);
+      const m = calcStudentMetrics({ total_biaya: total, total_bayar: paid });
+      const summaryEl = document.getElementById('modal-calc-summary');
+      const badgeEl = document.getElementById('modal-status-badge');
+      if (summaryEl) {
+        summaryEl.textContent = `${m.pct}% • Syarat 75%: ${formatRupiah(m.syarat75)} • Sisa: ${formatRupiah(m.sisa)}`;
+      }
+      if (badgeEl) {
+        if (m.eligible) {
+          badgeEl.className = 'px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800';
+          badgeEl.textContent = 'MEMENUHI KETENTUAN';
+        } else {
+          badgeEl.className = 'px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800';
+          badgeEl.textContent = 'BELUM MEMENUHI KETENTUAN';
+        }
+      }
+    }
+
+    function openStudentModal(id = null) {
+      const modal = document.getElementById('student-modal');
+      const titleEl = document.getElementById('student-modal-title');
+      if (!modal) return;
+      if (id) {
+        const s = students.find(item => item.id === id);
+        if (!s) return;
+        titleEl.textContent = 'Edit Data Administrasi Rapot';
+        document.getElementById('form-student-id').value = s.id;
+        document.getElementById('form-student-nis').value = s.nis || '';
+        document.getElementById('form-student-nisn').value = s.nisn || '';
+        document.getElementById('form-student-nama').value = s.nama || '';
+        document.getElementById('form-student-kelas').value = s.kelas || '';
+        document.getElementById('form-student-total').value = s.total_biaya ?? 0;
+        document.getElementById('form-student-paid').value = s.total_bayar ?? 0;
+      } else {
+        titleEl.textContent = 'Tambah Data Administrasi Rapot';
+        document.getElementById('student-form').reset();
+        document.getElementById('form-student-id').value = '';
+      }
+      updateModalPreview();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeStudentModal() {
+      const modal = document.getElementById('student-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function handleStudentFormSubmit(event) {
+      event.preventDefault();
+      const id = document.getElementById('form-student-id').value;
+      const payload = {
+        id: id || ('r-' + Date.now()),
+        nis: document.getElementById('form-student-nis').value.trim(),
+        nisn: document.getElementById('form-student-nisn').value.trim(),
+        nama: document.getElementById('form-student-nama').value.trim(),
+        kelas: document.getElementById('form-student-kelas').value.trim(),
+        total_biaya: Number(document.getElementById('form-student-total').value) || 0,
+        total_bayar: Number(document.getElementById('form-student-paid').value) || 0
+      };
+
+      if (supabaseClient) {
+        try {
+          const { error } = await supabaseClient
+            .from(supabaseConfig.rapotTable || 'students_rapot')
+            .upsert(payload);
+          if (error) throw error;
+        } catch (err) {
+          showToast(`Gagal menyimpan ke Supabase: ${err.message}`, 'error');
+          return;
+        }
+      }
+
+      if (id) {
+        const idx = students.findIndex(s => s.id === id);
+        if (idx !== -1) students[idx] = payload;
+        showToast('Data siswa rapot berhasil diperbarui.', 'success');
+      } else {
+        students.unshift(payload);
+        showToast('Data siswa rapot baru berhasil ditambahkan.', 'success');
+      }
+
+      saveToStorage(STORAGE_KEYS.rapot, students);
+      refreshClassFilterOptions();
+      renderRapotTable();
+      updateDashboard();
+      closeStudentModal();
+    }
+
+    function deleteStudent(id) {
+      openConfirmModal('Hapus Data Siswa', 'Hapus data administrasi rapot siswa ini?', async () => {
+        if (supabaseClient) {
+          try {
+            const { error } = await supabaseClient
+              .from(supabaseConfig.rapotTable || 'students_rapot')
+              .delete()
+              .eq('id', id);
+            if (error) throw error;
+          } catch (err) {
+            showToast(`Gagal menghapus dari Supabase: ${err.message}`, 'error');
+            return;
+          }
+        }
+        students = students.filter(s => s.id !== id);
+        saveToStorage(STORAGE_KEYS.rapot, students);
+        refreshClassFilterOptions();
+        renderRapotTable();
+        updateDashboard();
+        showToast('Data siswa rapot dihapus.', 'success');
+      });
+    }
+
+    function confirmDeleteAllRapot() {
+      if (students.length === 0) return showToast('Data administrasi rapot sudah kosong.', 'info');
+      openConfirmModal(
+        'Hapus Semua Data Rapot',
+        `Anda akan menghapus seluruh ${students.length} data administrasi rapot siswa. Tindakan ini tidak dapat dibatalkan.`,
+        async () => {
+          if (supabaseClient) {
+            try {
+              const { error } = await supabaseClient
+                .from(supabaseConfig.rapotTable || 'students_rapot')
+                .delete()
+                .neq('id', '');
+              if (error) throw error;
+            } catch (err) {
+              showToast(`Gagal mengosongkan tabel Supabase: ${err.message}`, 'error');
+              return;
+            }
+          }
+          students = [];
+          saveToStorage(STORAGE_KEYS.rapot, students);
+          refreshClassFilterOptions();
+          renderRapotTable();
+          updateDashboard();
+          showToast('Seluruh data administrasi rapot berhasil dikosongkan.', 'success');
+        }
+      );
+    }
+
+    // =====================================================================
+    // CRUD DATA ADMINISTRASI LSP & UPLOAD FOTO SISWA
+    // =====================================================================
+    function compressImageFile(file, maxDim, quality, callback) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const canvas = document.createElement('canvas');
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          callback(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function uploadLspRowPhoto(event, id) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      compressImageFile(file, 260, 0.82, async (dataUrl) => {
+        const idx = lspStudents.findIndex(s => s.id === id);
+        if (idx !== -1) {
+          if (supabaseClient) {
+            try {
+              const { error } = await supabaseClient
+                .from(supabaseConfig.lspTable || 'students_lsp')
+                .update({ foto: dataUrl })
+                .eq('id', id);
+              if (error) throw error;
+            } catch (err) {
+              showToast(`Gagal mengunggah foto ke Supabase: ${err.message}`, 'error');
+              return;
+            }
+          }
+          lspStudents[idx].foto = dataUrl;
+          saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+          renderLspTable();
+          showToast('Pas foto siswa berhasil diunggah.', 'success');
+        }
+      });
+    }
+
+    function handleModalLspPhotoChange(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      compressImageFile(file, 260, 0.82, (dataUrl) => {
+        document.getElementById('form-lsp-foto-data').value = dataUrl;
+        document.getElementById('form-lsp-foto-preview').src = dataUrl;
+      });
+    }
+
+    function clearModalLspPhoto() {
+      document.getElementById('form-lsp-foto-data').value = '';
+      document.getElementById('form-lsp-foto-preview').src = 'https://placehold.co/90x120/fef3c7/92400e?text=3x4';
+    }
+
+    function renderLspTable() {
+      const tbody = document.getElementById('lsp-table-body');
+      if (!tbody) return;
+
+      const query = (document.getElementById('lsp-search-input')?.value || '').toLowerCase().trim();
+      const clsFilter = document.getElementById('lsp-filter-class')?.value || 'all';
+
+      const filtered = lspStudents.filter(s => {
+        const matchQuery = !query ||
+          (s.nis || '').toLowerCase().includes(query) ||
+          (s.nisn || '').toLowerCase().includes(query) ||
+          (s.nama || '').toLowerCase().includes(query) ||
+          (s.kelas || '').toLowerCase().includes(query) ||
+          (s.ruang || '').toLowerCase().includes(query) ||
+          (s.ujian || '').toLowerCase().includes(query);
+        const matchClass = clsFilter === 'all' || s.kelas === clsFilter;
+        return matchQuery && matchClass;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-sogan-600 text-xs">Tidak ada data peserta LSP yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, idx) => {
+        const photoThumb = s.foto
+          ? `<img src="${s.foto}" alt="Foto ${escapeHtml(s.nama)}" class="w-10 h-12 object-cover rounded-md border border-amber-400 mx-auto" />`
+          : `<div class="w-10 h-12 rounded-md border border-dashed border-sogan-400 bg-sogan-50 flex items-center justify-center text-[9px] text-sogan-500 mx-auto">3x4</div>`;
+
+        return `
+          <tr class="hover:bg-amber-50/50 transition">
+            <td class="py-2.5 px-3 text-center font-semibold text-sogan-700">${idx + 1}</td>
+            <td class="py-2.5 px-3 text-center">
+              <div class="flex flex-col items-center gap-1">
+                ${photoThumb}
+                <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold cursor-pointer">
+                  <i data-lucide="upload" class="w-3 h-3"></i>
+                  ${s.foto ? 'Ganti' : 'Upload'}
+                  <input type="file" accept="image/*" onchange="uploadLspRowPhoto(event, '${escapeHtml(s.id)}')" class="hidden" />
+                </label>
+              </div>
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="font-bold text-sogan-950">${escapeHtml(s.nis)}</div>
+              <div class="text-[11px] text-sogan-600">${escapeHtml(s.nisn || '-')}</div>
+            </td>
+            <td class="py-2.5 px-3 font-bold text-sogan-950 whitespace-nowrap">${escapeHtml(s.nama)}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 font-semibold">${escapeHtml(s.kelas)}</span></td>
+            <td class="py-2.5 px-3 whitespace-nowrap">${escapeHtml(s.ttl || '-')}</td>
+            <td class="py-2.5 px-3 max-w-[180px] truncate" title="${escapeHtml(s.alamat || '')}">${escapeHtml(s.alamat || '-')}</td>
+            <td class="py-2.5 px-3 font-semibold whitespace-nowrap">${escapeHtml(s.ruang || '-')}</td>
+            <td class="py-2.5 px-3 max-w-[180px]">${escapeHtml(s.ujian || '-')}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap">${escapeHtml(s.waktu_ujian || '-')}</td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" onclick="openLspModal('${escapeHtml(s.id)}')" title="Edit" class="p-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="button" onclick="deleteLspStudent('${escapeHtml(s.id)}')" title="Hapus" class="p-1.5 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function openLspModal(id = null) {
+      const modal = document.getElementById('lsp-modal');
+      const titleEl = document.getElementById('lsp-modal-title');
+      if (!modal) return;
+      if (id) {
+        const s = lspStudents.find(item => item.id === id);
+        if (!s) return;
+        titleEl.textContent = 'Edit Peserta Ujian LSP P1';
+        document.getElementById('form-lsp-id').value = s.id;
+        document.getElementById('form-lsp-nis').value = s.nis || '';
+        document.getElementById('form-lsp-nisn').value = s.nisn || '';
+        document.getElementById('form-lsp-nama').value = s.nama || '';
+        document.getElementById('form-lsp-kelas').value = s.kelas || '';
+        document.getElementById('form-lsp-ttl').value = s.ttl || '';
+        document.getElementById('form-lsp-alamat').value = s.alamat || '';
+        document.getElementById('form-lsp-ruang').value = s.ruang || '';
+        document.getElementById('form-lsp-ujian').value = s.ujian || '';
+        document.getElementById('form-lsp-waktu').value = s.waktu_ujian || '';
+        document.getElementById('form-lsp-foto-data').value = s.foto || '';
+        document.getElementById('form-lsp-foto-preview').src = s.foto || 'https://placehold.co/90x120/fef3c7/92400e?text=3x4';
+      } else {
+        titleEl.textContent = 'Tambah Peserta Ujian LSP P1';
+        document.getElementById('lsp-form').reset();
+        document.getElementById('form-lsp-id').value = '';
+        clearModalLspPhoto();
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeLspModal() {
+      const modal = document.getElementById('lsp-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function handleLspFormSubmit(event) {
+      event.preventDefault();
+      const id = document.getElementById('form-lsp-id').value;
+      const payload = {
+        id: id || ('l-' + Date.now()),
+        nis: document.getElementById('form-lsp-nis').value.trim(),
+        nisn: document.getElementById('form-lsp-nisn').value.trim(),
+        nama: document.getElementById('form-lsp-nama').value.trim(),
+        kelas: document.getElementById('form-lsp-kelas').value.trim(),
+        ttl: document.getElementById('form-lsp-ttl').value.trim(),
+        alamat: document.getElementById('form-lsp-alamat').value.trim(),
+        ruang: document.getElementById('form-lsp-ruang').value.trim(),
+        ujian: document.getElementById('form-lsp-ujian').value.trim(),
+        waktu_ujian: document.getElementById('form-lsp-waktu').value.trim(),
+        foto: document.getElementById('form-lsp-foto-data').value || ''
+      };
+
+      if (supabaseClient) {
+        try {
+          const { error } = await supabaseClient
+            .from(supabaseConfig.lspTable || 'students_lsp')
+            .upsert(payload);
+          if (error) throw error;
+        } catch (err) {
+          showToast(`Gagal menyimpan peserta LSP ke Supabase: ${err.message}`, 'error');
+          return;
+        }
+      }
+
+      if (id) {
+        const idx = lspStudents.findIndex(s => s.id === id);
+        if (idx !== -1) lspStudents[idx] = payload;
+        showToast('Data peserta LSP berhasil diperbarui.', 'success');
+      } else {
+        lspStudents.unshift(payload);
+        showToast('Peserta LSP baru berhasil ditambahkan.', 'success');
+      }
+
+      saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+      refreshClassFilterOptions();
+      renderLspTable();
+      updateDashboard();
+      closeLspModal();
+    }
+
+    function deleteLspStudent(id) {
+      openConfirmModal('Hapus Peserta LSP', 'Hapus data peserta ujian LSP ini?', async () => {
+        if (supabaseClient) {
+          try {
+            const { error } = await supabaseClient
+              .from(supabaseConfig.lspTable || 'students_lsp')
+              .delete()
+              .eq('id', id);
+            if (error) throw error;
+          } catch (err) {
+            showToast(`Gagal menghapus dari Supabase: ${err.message}`, 'error');
+            return;
+          }
+        }
+        lspStudents = lspStudents.filter(s => s.id !== id);
+        saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+        refreshClassFilterOptions();
+        renderLspTable();
+        updateDashboard();
+        showToast('Peserta LSP berhasil dihapus.', 'success');
+      });
+    }
+
+    function confirmDeleteAllLsp() {
+      if (lspStudents.length === 0) return showToast('Data peserta LSP sudah kosong.', 'info');
+      openConfirmModal(
+        'Hapus Semua Peserta LSP',
+        `Anda akan menghapus seluruh ${lspStudents.length} data peserta ujian LSP P1.`,
+        async () => {
+          if (supabaseClient) {
+            try {
+              const { error } = await supabaseClient
+                .from(supabaseConfig.lspTable || 'students_lsp')
+                .delete()
+                .neq('id', '');
+              if (error) throw error;
+            } catch (err) {
+              showToast(`Gagal mengosongkan tabel LSP Supabase: ${err.message}`, 'error');
+              return;
+            }
+          }
+          lspStudents = [];
+          saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+          refreshClassFilterOptions();
+          renderLspTable();
+          updateDashboard();
+          showToast('Seluruh data peserta LSP berhasil dikosongkan.', 'success');
+        }
+      );
+    }
+
+    // =====================================================================
+    // IMPORT / EXPORT EXCEL & TEMPLATE
+    // =====================================================================
+    function downloadExcelTemplate() {
+      if (!window.XLSX) return showToast('Library Excel belum siap.', 'error');
+      const wb = XLSX.utils.book_new();
+      if (currentDataSubTab === 'lsp') {
+        const rows = [
+          ['NIS', 'NISN', 'Nama Lengkap Siswa', 'Kelas', 'Tempat / Tanggal Lahir', 'Alamat', 'Ruang', 'Ujian', 'Waktu Ujian'],
+          ['23241010', '0078123410', 'Contoh Peserta LSP', 'XII TKJ 1', 'Cilacap, 10 Mei 2008', 'Jl. Raya Sampang No. 10', 'Lab Komputer 1', 'UKK Klaster Jaringan', 'Senin, 18 Mei 2026 • 07.30 - 11.30 WIB']
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, 'Template_LSP');
+        XLSX.writeFile(wb, 'Template_Data_Administrasi_LSP.xlsx');
+      } else {
+        const rows = [
+          [
+            'No',
+            'NIS',
+            'NISN',
+            'Nama Lengkap Siswa',
+            'Kelas',
+            'Total Biaya (Rp)',
+            'Total Pembayaran (Rp)',
+            'Syarat %',
+            'Sisa Kekurangan (Rp)',
+            'Persentase Bayar',
+            'Status Syarat %'
+          ],
+          [
+            1,
+            '23241005',
+            '0078123499',
+            'Contoh Siswa Rapot',
+            'XII TKJ 1',
+            4000000,
+            3000000,
+            3000000,
+            1000000,
+            '75%',
+            'MEMENUHI KETENTUAN'
+          ]
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, 'Template_Rapot');
+        XLSX.writeFile(wb, 'Template_Data_Administrasi_Rapot.xlsx');
+      }
+      showToast('Template Excel berhasil diunduh.', 'success');
+    }
+
+    function handleExcelImport(event) {
+      const file = event.target.files?.[0];
+      if (!file || !window.XLSX) return;
+      const reader = new FileReader();
+      reader.onload = async function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+          if (rows.length === 0) {
+            showToast('File Excel kosong.', 'error');
+            return;
+          }
+
+          if (currentDataSubTab === 'lsp') {
+            const imported = rows.map((r, i) => ({
+              id: 'l-imp-' + Date.now() + '-' + i,
+              nis: String(r['NIS'] || '').trim(),
+              nisn: String(r['NISN'] || '').trim(),
+              nama: String(r['Nama Lengkap Siswa'] || r['Nama Siswa'] || '').trim(),
+              kelas: String(r['Kelas'] || '').trim(),
+              ttl: String(r['Tempat / Tanggal Lahir'] || r['TTL'] || '').trim(),
+              alamat: String(r['Alamat'] || '').trim(),
+              ruang: String(r['Ruang'] || '').trim(),
+              ujian: String(r['Ujian'] || '').trim(),
+              waktu_ujian: String(r['Waktu Ujian'] || '').trim(),
+              foto: ''
+            })).filter(item => item.nama);
+
+            if (supabaseClient && imported.length > 0) {
+              const { error } = await supabaseClient
+                .from(supabaseConfig.lspTable || 'students_lsp')
+                .insert(imported);
+              if (error) throw error;
+            }
+
+            lspStudents = [...imported, ...lspStudents];
+            saveToStorage(STORAGE_KEYS.lsp, lspStudents);
+            refreshClassFilterOptions();
+            renderLspTable();
+            updateDashboard();
+            showToast(`${imported.length} peserta LSP berhasil diimpor.`, 'success');
+          } else {
+            const imported = rows.map((r, i) => ({
+              id: 'r-imp-' + Date.now() + '-' + i,
+              nis: String(r['NIS'] || '').trim(),
+              nisn: String(r['NISN'] || '').trim(),
+              nama: String(r['Nama Lengkap Siswa'] || r['Nama Siswa'] || '').trim(),
+              kelas: String(r['Kelas'] || '').trim(),
+              total_biaya: Number(String(r['Total Biaya (Rp)'] || r['Total Biaya'] || 0).replace(/[^0-9]/g, '')) || 0,
+              total_bayar: Number(String(r['Total Pembayaran (Rp)'] || r['Total Pembayaran'] || 0).replace(/[^0-9]/g, '')) || 0
+            })).filter(item => item.nama);
+
+            if (supabaseClient && imported.length > 0) {
+              const { error } = await supabaseClient
+                .from(supabaseConfig.rapotTable || 'students_rapot')
+                .insert(imported);
+              if (error) throw error;
+            }
+
+            students = [...imported, ...students];
+            saveToStorage(STORAGE_KEYS.rapot, students);
+            refreshClassFilterOptions();
+            renderRapotTable();
+            updateDashboard();
+            showToast(`${imported.length} data siswa rapot berhasil diimpor.`, 'success');
+          }
+        } catch (err) {
+          showToast(`Gagal mengimpor Excel: ${err.message || 'Pastikan format kolom sesuai template.'}`, 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportActiveExcel() {
+      if (!window.XLSX) return showToast('Library Excel belum siap.', 'error');
+      const wb = XLSX.utils.book_new();
+      if (currentDataSubTab === 'lsp') {
+        const data = lspStudents.map(s => ({
+          'NIS': s.nis,
+          'NISN': s.nisn,
+          'Nama Lengkap Siswa': s.nama,
+          'Kelas': s.kelas,
+          'Tempat / Tanggal Lahir': s.ttl,
+          'Alamat': s.alamat,
+          'Ruang': s.ruang,
+          'Ujian': s.ujian,
+          'Waktu Ujian': s.waktu_ujian
+        }));
+        const ws = XLSX.utils.json_to_sheet(data);
+        XLSX.utils.book_append_sheet(wb, ws, 'Data_LSP');
+        XLSX.writeFile(wb, 'Data_Administrasi_LSP.xlsx');
+      } else {
+        const data = students.map((s, idx) => {
+          const m = calcStudentMetrics(s);
+          return {
+            'No': idx + 1,
+            'NIS': s.nis || '',
+            'NISN': s.nisn || '',
+            'Nama Lengkap Siswa': s.nama,
+            'Kelas': s.kelas,
+            'Total Biaya (Rp)': m.total,
+            'Total Pembayaran (Rp)': m.paid,
+            'Syarat %': m.syarat75,
+            'Sisa Kekurangan (Rp)': m.sisa,
+            'Persentase Bayar': `${m.pct}%`,
+            'Status Syarat %': m.eligible ? 'MEMENUHI KETENTUAN' : 'BELUM MEMENUHI KETENTUAN'
+          };
+        });
+        const ws = XLSX.utils.json_to_sheet(data);
+        XLSX.utils.book_append_sheet(wb, ws, 'Data_Rapot');
+        XLSX.writeFile(wb, 'Data_Administrasi_Rapot.xlsx');
+      }
+      showToast('Data berhasil diekspor ke Excel.', 'success');
+    }
+
+    // =====================================================================
+    // CETAK KARTU PENGAMBILAN RAPOT (4 KARTU PER LEMBAR A4)
+    // =====================================================================
+    function renderRapotPrintPreview() {
+      const container = document.getElementById('rapot-print-container');
+      const countInfo = document.getElementById('print-rapot-count-info');
+      if (!container) return;
+
+      const statusFilter = document.getElementById('print-rapot-status')?.value || 'all';
+      const classFilter = document.getElementById('print-rapot-class')?.value || 'all';
+      const searchQuery = (document.getElementById('print-rapot-search')?.value || '').toLowerCase().trim();
+
+      const filtered = students.filter(s => {
+        const m = calcStudentMetrics(s);
+        const matchStatus = statusFilter === 'all' || (statusFilter === 'memenuhi' ? m.eligible : !m.eligible);
+        const matchClass = classFilter === 'all' || s.kelas === classFilter;
+        const matchSearch = !searchQuery ||
+          (s.nama || '').toLowerCase().includes(searchQuery) ||
+          (s.nis || '').toLowerCase().includes(searchQuery) ||
+          (s.nisn || '').toLowerCase().includes(searchQuery);
+        return matchStatus && matchClass && matchSearch;
+      });
+
+      const totalPages = Math.ceil(filtered.length / 4);
+      if (countInfo) {
+        countInfo.textContent = `${filtered.length} Kartu (${totalPages} Lembar A4)`;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl border border-goldJava-500/30 p-8 text-center text-sm text-sogan-700">Tidak ada kartu rapot yang sesuai filter.</div>`;
+        return;
+      }
+
+      let sheetsHtml = '';
+      for (let i = 0; i < filtered.length; i += 4) {
+        const chunk = filtered.slice(i, i + 4);
+        const cardsHtml = chunk.map(s => {
+          const m = calcStudentMetrics(s);
+          const statusBox = m.eligible
+            ? `<div class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-500 text-emerald-900 text-[12px] leading-snug font-extrabold text-center tracking-wide">MEMENUHI KETENTUAN</div>`
+            : `<div class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-500 text-rose-900 text-[12px] leading-snug font-extrabold text-center tracking-wide">BELUM MEMENUHI KETENTUAN</div>`;
+
+          const footerNote = m.eligible
+            ? `<span class="font-bold text-slate-800">Ket :</span> Tunjukkan kartu ini kepada Wali Kelas saat pengambilan rapot.`
+            : `<span class="font-bold text-slate-800">Ket :</span> Kekurangan pembayaran dapat dibayarkan pada saat atau sebelum pengambilan rapot.`;
+
+          return `
+            <article class="print-card-item">
+              <div class="flex items-center justify-center gap-2.5 pb-2 border-b-2 border-slate-800 text-center">
+                <img src="${schoolIdentity.schoolLogo}" alt="Logo" class="w-11 h-11 object-contain shrink-0" />
+                <div class="leading-tight">
+                  <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-700">${escapeHtml(schoolIdentity.yayasan)}</div>
+                  <div class="text-[14px] font-extrabold uppercase text-slate-950">${escapeHtml(schoolIdentity.schoolName)}</div>
+                  <div class="text-[10px] text-slate-600">${escapeHtml(schoolIdentity.address)}</div>
+                </div>
+              </div>
+
+              <div class="my-1.5 py-1 px-2 rounded-md bg-slate-900 text-white text-center font-extrabold text-[12.5px] tracking-wide uppercase">
+                KARTU PENGAMBILAN RAPOT ${escapeHtml(schoolIdentity.semester.split('TAHUN')[0].trim() || 'SEMESTER GENAP')}
+              </div>
+
+              <div class="space-y-0.5 text-[12.5px] text-slate-900">
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-24 font-semibold text-slate-700 shrink-0">Nama Siswa</span>
+                  <span>:</span>
+                  <span class="text-[15.5px] font-extrabold uppercase text-slate-950 leading-tight">${escapeHtml(s.nama)}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-24 font-semibold text-slate-700 shrink-0">NIS / NISN</span>
+                  <span>:</span>
+                  <span class="font-bold">${escapeHtml(s.nis || '-')} / ${escapeHtml(s.nisn || '-')}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-24 font-semibold text-slate-700 shrink-0">Kelas</span>
+                  <span>:</span>
+                  <span class="text-[13.5px] font-bold text-slate-900">${escapeHtml(s.kelas)}</span>
+                </div>
+              </div>
+
+              <div class="my-1.5 p-2 rounded-lg bg-slate-50 border border-slate-300 space-y-1 text-[12.5px]">
+                <div class="flex justify-between">
+                  <span class="text-slate-700 font-medium">Total Biaya</span>
+                  <span class="font-bold text-slate-950">${formatRupiah(m.total)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-700 font-medium">Syarat Minimal (75%)</span>
+                  <span class="font-bold text-amber-800">${formatRupiah(m.syarat75)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-700 font-medium">Total Pembayaran</span>
+                  <span class="font-bold text-emerald-700">${formatRupiah(m.paid)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-700 font-medium">Sisa Kekurangan</span>
+                  <span class="font-bold text-rose-700">${formatRupiah(m.sisa)}</span>
+                </div>
+                <div class="flex justify-between pt-0.5 border-t border-slate-200">
+                  <span class="text-slate-700 font-semibold">Persentase Bayar</span>
+                  <span class="font-extrabold text-slate-950">${m.pct}%</span>
+                </div>
+              </div>
+
+              ${statusBox}
+
+              <div class="pt-1.5 flex items-end justify-between gap-2 text-[11px] text-slate-800">
+                <div class="text-[10.5px] text-slate-700 flex-1 leading-snug">
+                  ${footerNote}
+                </div>
+                <div class="text-center shrink-0">
+                  <div class="text-[10px] whitespace-nowrap">${escapeHtml(schoolIdentity.signDate)}</div>
+                  <div class="font-semibold text-[10.5px] whitespace-nowrap">Petugas Administrasi / TU,</div>
+                  <div class="h-7"></div>
+                  <div class="font-bold underline text-[10.5px] whitespace-nowrap">${escapeHtml(schoolIdentity.treasurerName)}</div>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        sheetsHtml += `
+          <div class="a4-sheet shadow-xl border border-slate-300 rounded-lg">
+            <div class="cards-grid-4">
+              ${cardsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      container.innerHTML = sheetsHtml;
+    }
+
+    // =====================================================================
+    // CETAK KARTU UJIAN LSP P1 (4 KARTU PER LEMBAR A4)
+    // =====================================================================
+    function renderLspPrintPreview() {
+      const container = document.getElementById('lsp-print-container');
+      const countInfo = document.getElementById('print-lsp-count-info');
+      if (!container) return;
+
+      const classFilter = document.getElementById('print-lsp-class')?.value || 'all';
+      const searchQuery = (document.getElementById('print-lsp-search')?.value || '').toLowerCase().trim();
+
+      const filtered = lspStudents.filter(s => {
+        const matchClass = classFilter === 'all' || s.kelas === classFilter;
+        const matchSearch = !searchQuery ||
+          (s.nama || '').toLowerCase().includes(searchQuery) ||
+          (s.nis || '').toLowerCase().includes(searchQuery) ||
+          (s.nisn || '').toLowerCase().includes(searchQuery) ||
+          (s.ruang || '').toLowerCase().includes(searchQuery);
+        return matchClass && matchSearch;
+      });
+
+      const totalPages = Math.ceil(filtered.length / 4);
+      if (countInfo) {
+        countInfo.textContent = `${filtered.length} Kartu (${totalPages} Lembar A4)`;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl border border-goldJava-500/30 p-8 text-center text-sm text-sogan-700">Tidak ada kartu ujian LSP yang sesuai filter.</div>`;
+        return;
+      }
+
+      let sheetsHtml = '';
+      for (let i = 0; i < filtered.length; i += 4) {
+        const chunk = filtered.slice(i, i + 4);
+        const cardsHtml = chunk.map(s => {
+          const photoHtml = s.foto
+            ? `<img src="${s.foto}" alt="Foto ${escapeHtml(s.nama)}" class="w-[24mm] h-[32mm] object-cover border border-slate-700 rounded-md shrink-0" />`
+            : `<div class="w-[24mm] h-[32mm] border border-dashed border-slate-500 rounded-md flex items-center justify-center text-[10px] font-bold text-slate-500 text-center shrink-0">PAS FOTO<br/>3 &times; 4</div>`;
+
+          return `
+            <article class="print-card-item">
+              <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-slate-800">
+                <img src="${schoolIdentity.schoolLogo}" alt="Logo Sekolah" class="w-10 h-10 object-contain shrink-0" />
+                <div class="text-center leading-tight flex-1">
+                  <div class="text-[10px] font-bold uppercase tracking-wide text-slate-700">LEMBAGA SERTIFIKASI PROFESI (LSP-P1)</div>
+                  <div class="text-[13px] font-extrabold uppercase text-slate-950">${escapeHtml(schoolIdentity.schoolName)}</div>
+                  <div class="text-[9.5px] text-slate-600">${escapeHtml(schoolIdentity.address)}</div>
+                </div>
+                <img src="${schoolIdentity.lspLogo}" alt="Logo LSP" class="w-10 h-10 object-contain shrink-0" />
+              </div>
+
+              <div class="my-1.5 py-1 px-2 rounded-md bg-violet-900 text-white text-center font-extrabold text-[11.5px] tracking-wide uppercase">
+                KARTU PESERTA UJI KOMPETENSI KEAHLIAN (LSP-P1)
+              </div>
+
+              <div class="flex items-start gap-2.5 my-1">
+                ${photoHtml}
+                <div class="space-y-0.5 text-[11.5px] text-slate-900 flex-1 min-w-0">
+                  <div class="flex items-baseline gap-1">
+                    <span class="w-20 font-semibold text-slate-700 shrink-0">Nama</span>
+                    <span>:</span>
+                    <span class="text-[14px] font-extrabold uppercase text-slate-950 leading-tight truncate">${escapeHtml(s.nama)}</span>
+                  </div>
+                  <div class="flex items-baseline gap-1">
+                    <span class="w-20 font-semibold text-slate-700 shrink-0">NIS / NISN</span>
+                    <span>:</span>
+                    <span class="font-bold">${escapeHtml(s.nis || '-')} / ${escapeHtml(s.nisn || '-')}</span>
+                  </div>
+                  <div class="flex items-baseline gap-1">
+                    <span class="w-20 font-semibold text-slate-700 shrink-0">Kelas</span>
+                    <span>:</span>
+                    <span class="font-bold">${escapeHtml(s.kelas)}</span>
+                  </div>
+                  <div class="flex items-baseline gap-1">
+                    <span class="w-20 font-semibold text-slate-700 shrink-0">TTL</span>
+                    <span>:</span>
+                    <span class="truncate">${escapeHtml(s.ttl || '-')}</span>
+                  </div>
+                  <div class="flex items-baseline gap-1">
+                    <span class="w-20 font-semibold text-slate-700 shrink-0">Alamat</span>
+                    <span>:</span>
+                    <span class="line-clamp-2 leading-tight">${escapeHtml(s.alamat || '-')}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-2 rounded-lg bg-violet-50/70 border border-violet-300 space-y-0.5 text-[11.5px]">
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-20 font-semibold text-slate-700 shrink-0">Ruang Ujian</span>
+                  <span>:</span>
+                  <span class="font-extrabold text-violet-950">${escapeHtml(s.ruang || '-')}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-20 font-semibold text-slate-700 shrink-0">Skema Ujian</span>
+                  <span>:</span>
+                  <span class="font-bold text-slate-900">${escapeHtml(s.ujian || '-')}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                  <span class="w-20 font-semibold text-slate-700 shrink-0">Waktu Ujian</span>
+                  <span>:</span>
+                  <span class="font-bold text-slate-900">${escapeHtml(s.waktu_ujian || '-')}</span>
+                </div>
+              </div>
+
+              <div class="pt-1.5 flex items-end justify-between gap-2 text-[10.5px] text-slate-800">
+                <div class="text-[10px] text-slate-600 leading-snug flex-1">
+                  <span class="font-bold text-slate-800">Catatan :</span> Kartu peserta wajib dibawa selama pelaksanaan uji kompetensi berlangsung.
+                </div>
+                <div class="text-center shrink-0">
+                  <div class="text-[10px] whitespace-nowrap">${escapeHtml(schoolIdentity.lspSignDate || schoolIdentity.signDate)}</div>
+                  <div class="font-semibold whitespace-nowrap">Ketua LSP P1,</div>
+                  <div class="h-7"></div>
+                  <div class="font-bold underline whitespace-nowrap">${escapeHtml(schoolIdentity.lspChair || 'Ketua LSP P1')}</div>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        sheetsHtml += `
+          <div class="a4-sheet shadow-xl border border-slate-300 rounded-lg">
+            <div class="cards-grid-4">
+              ${cardsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      container.innerHTML = sheetsHtml;
+    }
+
+    // =====================================================================
+    // FUNGSI CETAK ANDAL (MENDUKUNG HALAMAN LANGSUNG & IFRAME SANDBOX)
+    // =====================================================================
+    function triggerPrintCards(containerId, docTitle) {
+      const container = document.getElementById(containerId);
+      if (!container || !container.querySelector('.a4-sheet')) {
+        showToast('Tidak ada kartu untuk dicetak. Periksa filter data terlebih dahulu.', 'error');
+        return;
+      }
+
+      const isInIframe = window.self !== window.top;
+      if (isInIframe) {
+        const printWin = window.open('', '_blank', 'width=900,height=700');
+        if (printWin) {
+          printWin.document.open();
+          printWin.document.write(`
+            <!DOCTYPE html>
+            <html lang="id">
+            <head>
+              <meta charset="UTF-8" />
+              <title>${escapeHtml(docTitle)}</title>
+              <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+              <script src="https://cdn.tailwindcss.com"><\/script>
+              <style>
+                @page { size: A4 portrait; margin: 0; }
+                body {
+                  font-family: 'Inter', sans-serif;
+                  background: #ffffff;
+                  margin: 0;
+                  padding: 0;
+                  -webkit-print-color-adjust: exact !important;
+                  print-color-adjust: exact !important;
+                }
+                .a4-sheet {
+                  width: 210mm;
+                  height: 297mm;
+                  background: #ffffff;
+                  padding: 6mm;
+                  box-sizing: border-box;
+                  page-break-after: always;
+                  break-after: page;
+                }
+                .a4-sheet:last-child {
+                  page-break-after: auto;
+                  break-after: auto;
+                }
+                .cards-grid-4 {
+                  display: grid;
+                  grid-template-columns: repeat(2, 1fr);
+                  grid-template-rows: repeat(2, 1fr);
+                  gap: 4.5mm;
+                  width: 100%;
+                  height: 285mm;
+                }
+                .print-card-item {
+                  border: 1.5px solid #1e293b;
+                  border-radius: 10px;
+                  padding: 3.5mm 4mm;
+                  display: flex;
+                  flex-direction: column;
+                  justify-content: space-between;
+                  background: #ffffff;
+                  box-sizing: border-box;
+                  overflow: hidden;
+                }
+              </style>
+            </head>
+            <body>
+              ${container.innerHTML}
+              <script>
+                window.onload = function() {
+                  setTimeout(function() {
+                    window.focus();
+                    window.print();
+                  }, 450);
+                };
+              <\/script>
+            </body>
+            </html>
+          `);
+          printWin.document.close();
+          return;
+        }
+      }
+
+      window.focus();
+      window.print();
+    }
+
+    // =====================================================================
+    // INISIALISASI APLIKASI SAAT HALAMAN DIMUAT
+    // =====================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      applySchoolIdentityToUI();
+      checkAuthSession();
+      refreshClassFilterOptions();
+      navigateTo('dashboard');
+      if (window.lucide) window.lucide.createIcons();
+
+      if (initSupabaseClient()) {
+        await syncAllFromSupabase(false);
+      } else {
+        updateDbStatusBadge(false);
+      }
+    });
+  </script>
+</body>
+</html>
